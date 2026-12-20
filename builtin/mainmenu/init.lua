@@ -147,6 +147,9 @@ local function init_globals()
 	tv_main:show()
 	ui.update()
 
+	-- LuaCraft: data/action bridge for the native C++ menu (luacraft_call).
+	luacraft_call = dofile(menupath .. DIR_DELIM .. "luacraft_bridge.lua")(tv_main)
+
 	-- synchronous, chain parents to only show one at a time
 	local parent = tv_main
 	parent = migrate_keybindings(parent)

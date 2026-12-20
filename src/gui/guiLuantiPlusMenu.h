@@ -1,9 +1,10 @@
 // LuaCraft
 // SPDX-License-Identifier: LGPL-2.1-or-later
 //
-// Native monochrome main menu prototype, drawn in C++ with the video driver.
+// Native monochrome main menu, drawn in C++ with the video driver.
 // It is shown on top of the Lua main menu (which keeps running for data and
-// actions) and can hand back to the classic formspec menu temporarily.
+// actions) and talks to it through a small Lua bridge (luacraft_call).
+// The classic formspec menu stays available as a fallback.
 
 #pragma once
 
@@ -21,18 +22,48 @@ class IVideoDriver;
 class GUILuantiPlusMenu : public GUIModalMenu
 {
 public:
+	using LuaCall = std::function<std::string(const std::string &, const std::string &)>;
+
 	GUILuantiPlusMenu(gui::IGUIEnvironment *env, gui::IGUIElement *parent, s32 id,
-			IMenuManager *menumgr, std::function<void()> on_close = {});
+			IMenuManager *menumgr, std::function<void()> on_close = {},
+			LuaCall lua_call = {});
 
 	void regenerateGui(v2u32 screensize) override;
 	void drawMenu() override;
 	bool OnEvent(const SEvent &event) override;
+#ifdef __ANDROID__
+	void getAndroidUIInput() override;
+#endif
 
 protected:
 	std::wstring getLabelByID(s32 id) override { return L""; }
 	std::string getNameByID(s32 id) override { return ""; }
 
 private:
+	enum class Field {
+		None = 0,
+		Name,
+		Address,
+		Port,
+		Password,
+		NewWorldName,
+		Count
+	};
+
+	enum class Confirm {
+		None = 0,
+		DeleteWorld,
+		UninstallPkg
+	};
+
+	struct Button {
+		std::string id;
+		std::string label;
+		bool primary = false;
+		bool small = false;
+		core::rect<s32> rect;
+	};
+
 	struct Layout {
 		v2u32 screensize{0, 0};
 		f32 u = 1.0f;
@@ -42,20 +73,55 @@ private:
 		core::rect<s32> settings;
 		core::rect<s32> classic;
 		core::rect<s32> content;
+		core::rect<s32> list;
+		core::rect<s32> details;
+		core::rect<s32> field_label[(int)Field::Count];
+		core::rect<s32> field_box[(int)Field::Count];
+		std::vector<Button> buttons;
+		core::rect<s32> overlay;
+		core::rect<s32> overlay_sub; // extra row inside the overlay
+	};
+
+	struct ServerEntry {
+		std::string name, address, description;
+		int port = 30000;
+		int players = 0, max_players = 0, ping = -1;
+		bool favorite = false;
+		bool compatible = true;
+	};
+
+	struct WorldEntry {
+		std::string name, game, gameid;
+		int index = 0;
+	};
+
+	struct PkgEntry {
+		std::string name, title, description, author, path, type;
+		bool enabled = false;
+		bool is_modpack = false;
+		int order = 0;
+	};
+
+	struct GameEntry {
+		std::string id, title;
 	};
 
 	Layout m_layout;
+	LuaCall m_lua;
 	std::function<void()> m_on_close;
 
 	int m_section = 0;
 	u64 m_start_ms = 0;
 	u64 m_fade_start_ms = 0;
+	u64 m_next_poll_ms = 0;
 
 	u32 m_bg_index = 0;
 	std::string m_bg_name;
 	video::ITexture *m_bg_tex = nullptr;
 	video::ITexture *m_logo_tex = nullptr;
 	video::ITexture *m_card_tex = nullptr;
+	video::ITexture *m_card_dark = nullptr;
+	video::ITexture *m_field_tex = nullptr;
 	video::ITexture *m_btn_ghost = nullptr;
 	video::ITexture *m_btn_ghost_hover = nullptr;
 	video::ITexture *m_btn_ghost_pressed = nullptr;
@@ -64,16 +130,80 @@ private:
 	video::ITexture *m_btn_primary_pressed = nullptr;
 	bool m_assets_loaded = false;
 
+	// Data for the native screens
+	std::vector<ServerEntry> m_servers;
+	std::vector<WorldEntry> m_worlds;
+	std::vector<GameEntry> m_games;
+	std::vector<PkgEntry> m_pkgs;
+
+	int m_sel_server = -1;
+	int m_sel_world = -1;
+	int m_sel_pkg = -1;
+	int m_pkg_kind = 0; // 0 games, 1 mods, 2 texture packs
+	bool m_host = false;
+	bool m_online_pending = false;
+
+	float m_scroll_px = 0.0f;
+	float m_row_h = 64.0f;
+
+	// Text fields
+	Field m_edit_field = Field::None;
+	std::string m_field_values[(int)Field::Count];
+
+	// Overlay (confirmation / new world)
+	Confirm m_confirm = Confirm::None;
+	bool m_new_world = false;
+	int m_new_game_idx = 0;
+
+	// Transient notice text
+	std::string m_notice;
+	u64 m_notice_until = 0;
+
+	// Pointer drag state for list scrolling
+	bool m_drag_active = false;
+	bool m_drag_moved = false;
+	s32 m_drag_start_y = 0;
+	s32 m_drag_last_y = 0;
+	s32 m_drag_start_x = 0;
+	float m_drag_start_scroll = 0.0f;
+
 	void computeLayout(v2u32 screensize);
+	void addButton(const std::string &id, const std::string &label, bool primary,
+			bool small, s32 x, s32 y, s32 h, s32 *next_x = nullptr);
+	void layoutActionRow(s32 start_x, s32 y, s32 h);
 	void loadAssets(video::IVideoDriver *driver);
 	void refreshBackground(video::IVideoDriver *driver);
 	video::ITexture *packTexture(video::IVideoDriver *driver, const char *name);
 
+	bool callLua(const std::string &func, const std::string &argjson,
+			std::string *result = nullptr);
+	void refreshData(bool initial = false);
+	void refreshOnline(bool syncFields);
+	void refreshLocal(bool initial);
+	void refreshContent();
+	void pollAsync(u64 now);
+
 	void switchSection(int section);
 	void closeNativeMenu();
+	void showNotice(const std::string &text);
+	void setFieldValue(Field field, const std::string &value, bool commit);
+	void startEdit(Field field);
+	void handleAction(const std::string &id, u64 now);
+	void selectRow(int row, u64 now);
+
+	s32 listRowAt(s32 x, s32 y) const;
+	int rowCount() const;
+	void clampScroll(v2u32 screensize);
 
 	void drawBackground(video::IVideoDriver *driver, u64 now);
 	void drawChrome(video::IVideoDriver *driver, u64 now);
 	void drawContent(video::IVideoDriver *driver, u64 now);
+	void drawServerList(video::IVideoDriver *driver, u64 now);
+	void drawWorldList(video::IVideoDriver *driver, u64 now);
+	void drawContentScreen(video::IVideoDriver *driver, u64 now);
+	void drawField(video::IVideoDriver *driver, Field field, const std::string &label,
+			const std::string &placeholder, bool password = false);
+	void drawButtons(video::IVideoDriver *driver, u64 now);
+	void drawOverlay(video::IVideoDriver *driver, u64 now);
 	void drawFade(video::IVideoDriver *driver, u64 now);
 };

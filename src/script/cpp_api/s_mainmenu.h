@@ -33,4 +33,10 @@ public:
 	 * Called before the menu is closed, either to exit or to join a game
 	 */
 	void beforeClose();
+
+	/**
+	 * LuaCraft native menu bridge: call the Lua function `luacraft_call(func, arg)`
+	 * and return its string result (JSON), or an empty string on error.
+	 */
+	std::string luacraftCall(const std::string &func, const std::string &arg);
 };

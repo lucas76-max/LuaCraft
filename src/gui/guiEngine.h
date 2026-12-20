@@ -139,6 +139,9 @@ public:
 	/**
 	 * return MainMenuScripting interface
 	 */
+	/** LuaCraft native menu bridge: call luacraft_call(func, arg) in Lua. */
+	std::string luacraftCall(const std::string &func, const std::string &arg);
+
 	MainMenuScripting *getScriptIface()
 	{
 		return m_script.get();

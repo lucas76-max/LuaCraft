@@ -341,7 +341,18 @@ void GUIEngine::run()
 	// LuaCraft native menu prototype: drawn above the classic Lua formspec menu.
 	if (g_settings->getBool("luantiplus_native_menu") && m_menu) {
 		auto *lpmenu = new GUILuantiPlusMenu(m_rendering_engine->get_gui_env(),
-				m_parent, -1, m_menumanager, [this]() { m_lpmenu = nullptr; });
+				m_parent, -1, m_menumanager, [this]() {
+					m_lpmenu = nullptr;
+					// Give the hand back to the classic Lua menu.
+					if (m_menu) {
+						m_menu->setVisible(true);
+						if (auto *env = m_rendering_engine->get_gui_env())
+							env->setFocus(m_menu.get());
+					}
+				},
+				[this](const std::string &func, const std::string &arg) {
+					return luacraftCall(func, arg);
+				});
 		lpmenu->drop();
 		m_lpmenu = lpmenu;
 		m_menu->setVisible(false);
@@ -412,6 +423,8 @@ void GUIEngine::run()
 
 #ifdef __ANDROID__
 		m_menu->getAndroidUIInput();
+		if (m_lpmenu)
+			m_lpmenu->getAndroidUIInput();
 #endif
 	}
 	framemarker.end();
@@ -707,4 +720,11 @@ void GUIEngine::updateTopLeftTextSize()
 void GUIEngine::fullscreenChangedCallback(const std::string &name, void *data)
 {
 	static_cast<GUIEngine*>(data)->getScriptIface()->handleMainMenuEvent("FullscreenChange");
+}
+
+std::string GUIEngine::luacraftCall(const std::string &func, const std::string &arg)
+{
+	if (!m_script)
+		return "";
+	return m_script->luacraftCall(func, arg);
 }

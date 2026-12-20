@@ -1,7 +1,7 @@
 // LuaCraft
 // SPDX-License-Identifier: LGPL-2.1-or-later
 //
-// Native monochrome main menu prototype (C++ / Irrlicht 2D).
+// Native monochrome main menu (C++ / Irrlicht 2D).
 // Background screenshots: Wikimedia Commons, CC BY-SA 3.0 / 4.0 (see README).
 
 #include "guiLuantiPlusMenu.h"
@@ -19,10 +19,15 @@
 #include <IGUIEnvironment.h>
 #include <IGUIFont.h>
 #include <IVideoDriver.h>
+#include <json/json.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <cmath>
 #include <cstdio>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,15 +36,6 @@ namespace {
 const char *const BG_FILES[] = {
 	"lp_shot_1.jpg", "lp_shot_2.jpg", "lp_shot_3.jpg",
 	"lp_shot_4.jpg", "lp_shot_5.jpg", "lp_shot_6.jpg",
-};
-
-const char *const BG_TITLES[] = {
-	"Minetest Game 5.1.0",
-	"Minetest 5.3.0 with default textures",
-	"Minetest 5.2.0, screenshot 1",
-	"Minetest 5.2.0, screenshot 4",
-	"Minetest 0.5.5, Exile game",
-	"Minetest 5.2.0, screenshot 2",
 };
 
 // One line per background image: title, author, license, source.
@@ -59,6 +55,8 @@ const video::SColor COL_BODY(255, 184, 184, 184);
 const video::SColor COL_LINE(255, 30, 30, 30);
 const video::SColor COL_INACTIVE(255, 160, 160, 160);
 const video::SColor COL_BTN_TEXT(255, 214, 214, 214);
+const video::SColor COL_ROW_SEL(44, 255, 255, 255);
+const video::SColor COL_ROW_LINE(255, 34, 34, 34);
 
 unsigned int fontPx(f32 u, f32 mult)
 {
@@ -90,6 +88,14 @@ unsigned int textWidth(const std::string &text, unsigned int px, bool bold)
 	return font->getDimension(utf8_to_wide(text).c_str()).Width;
 }
 
+unsigned int textHeight(const std::string &text, unsigned int px, bool bold)
+{
+	gui::IGUIFont *font = getFontPx(px, bold);
+	if (!font)
+		return 0;
+	return font->getDimension(utf8_to_wide(text).c_str()).Height;
+}
+
 void drawString(video::IVideoDriver *driver, const core::rect<s32> *clip,
 		const std::string &text, s32 x, s32 y, unsigned int px, bool bold,
 		video::SColor color, bool shadow = true)
@@ -113,6 +119,14 @@ void drawString(video::IVideoDriver *driver, const core::rect<s32> *clip,
 	font->draw(wtext, r, color, false, false, clip);
 }
 
+void drawStringRight(video::IVideoDriver *driver, const core::rect<s32> *clip,
+		const std::string &text, s32 right_x, s32 y, unsigned int px, bool bold,
+		video::SColor color, bool shadow = true)
+{
+	const unsigned int w = textWidth(text, px, bold);
+	drawString(driver, clip, text, right_x - (s32)w, y, px, bold, color, shadow);
+}
+
 void drawStringCentered(video::IVideoDriver *driver, const core::rect<s32> *clip,
 		const std::string &text, const core::rect<s32> &box, unsigned int px,
 		bool bold, video::SColor color, bool shadow = false)
@@ -131,6 +145,8 @@ std::vector<std::string> wrapText(const std::string &text, unsigned int px,
 {
 	std::vector<std::string> out;
 	gui::IGUIFont *font = getFontPx(px, bold);
+	if (maxw < 1)
+		return out;
 	size_t pos = 0;
 	while (pos <= text.size()) {
 		const size_t nl = text.find('\n', pos);
@@ -199,6 +215,70 @@ void drawNine(video::IVideoDriver *driver, video::ITexture *tex,
 	}
 }
 
+std::string trimStr(const std::string &s)
+{
+	size_t a = 0, b = s.size();
+	while (a < b && std::isspace((unsigned char)s[a]))
+		a++;
+	while (b > a && std::isspace((unsigned char)s[b - 1]))
+		b--;
+	return s.substr(a, b - a);
+}
+
+std::string jsonStr(const Json::Value &v, const char *key, const std::string &def = "")
+{
+	if (!v.isObject())
+		return def;
+	const Json::Value &f = v[key];
+	if (f.isString())
+		return f.asString();
+	if (f.isNumeric())
+		return std::to_string(f.asInt64());
+	return def;
+}
+
+int jsonInt(const Json::Value &v, const char *key, int def = 0)
+{
+	if (!v.isObject())
+		return def;
+	const Json::Value &f = v[key];
+	if (f.isNumeric())
+		return f.asInt();
+	if (f.isString())
+		return (int)std::strtol(f.asString().c_str(), nullptr, 10);
+	return def;
+}
+
+bool jsonBool(const Json::Value &v, const char *key, bool def = false)
+{
+	if (!v.isObject())
+		return def;
+	const Json::Value &f = v[key];
+	if (f.isBool())
+		return f.asBool();
+	if (f.isNumeric())
+		return f.asInt() != 0;
+	return def;
+}
+
+bool parseJson(const std::string &text, Json::Value &out)
+{
+	if (text.empty())
+		return false;
+	Json::CharReaderBuilder builder;
+	builder["collectComments"] = false;
+	std::istringstream iss(text);
+	std::string errs;
+	return Json::parseFromStream(builder, iss, &out, &errs);
+}
+
+std::string toJson(const Json::Value &v)
+{
+	Json::StreamWriterBuilder builder;
+	builder["indentation"] = "";
+	return Json::writeString(builder, v);
+}
+
 struct SectionDef {
 	const char *title;
 	const char *heading;
@@ -225,9 +305,9 @@ const std::vector<SectionDef> &sections()
 			},
 			"Prototype",
 			{
-				"This is the first native screen of the new interface.",
-				"The other screens are migrated one by one.",
-				"Use the button below to reach all current features in the classic menu.",
+				"Multiplayer, Solo & Hosting and Content & Mods now work natively.",
+				"Advanced dialogs (ContentDB browser, world settings, settings) open in the classic menu for now.",
+				"The classic Lua menu stays available at any time.",
 			},
 			false,
 		},
@@ -235,54 +315,19 @@ const std::vector<SectionDef> &sections()
 			"Multiplayer",
 			"Multiplayer",
 			"Join public servers or connect directly by address.",
-			"Server browser",
-			{
-				"Favorites, public and incompatible server lists.",
-				"Ping, players, game and mods icons.",
-				"Search filters and server description.",
-			},
-			"Direct connect",
-			{
-				"Server address, port, player name and password.",
-				"Login or register on the server.",
-				"Open the server website and player list.",
-			},
-			false,
+			"", {}, nullptr, {}, false,
 		},
 		{
 			"Solo & Hosting",
 			"Solo & Hosting",
 			"Pick a world, adjust options and start or host a game.",
-			"Worlds",
-			{
-				"List of your local worlds.",
-				"Delete a world, select mods or create a new world.",
-				"Creative mode, damage and host server options.",
-			},
-			"Play or host",
-			{
-				"Start a solo game or host a server.",
-				"Choose the game with the game bar.",
-				"Name and port settings when hosting.",
-			},
-			false,
+			"", {}, nullptr, {}, false,
 		},
 		{
 			"Content & Mods",
 			"Content & Mods",
 			"Install games, mods and texture packs.",
-			"Installed content",
-			{
-				"Games, mods and texture packs.",
-				"Details, screenshot and dependencies.",
-				"Enable, reorder, rename, update or uninstall.",
-			},
-			"ContentDB",
-			{
-				"Browse online content.",
-				"Install games, mods and texture packs from ContentDB.",
-			},
-			false,
+			"", {}, nullptr, {}, false,
 		},
 		{
 			"About & Credits",
@@ -302,12 +347,15 @@ const std::vector<SectionDef> &sections()
 
 GUILuantiPlusMenu::GUILuantiPlusMenu(gui::IGUIEnvironment *env,
 		gui::IGUIElement *parent, s32 id, IMenuManager *menumgr,
-		std::function<void()> on_close) :
+		std::function<void()> on_close, LuaCall lua_call) :
 	GUIModalMenu(env, parent, id, menumgr),
+	m_lua(std::move(lua_call)),
 	m_on_close(std::move(on_close))
 {
 	m_start_ms = porting::getTimeMs();
 	m_fade_start_ms = m_start_ms;
+	for (std::string &v : m_field_values)
+		v.clear();
 }
 
 void GUILuantiPlusMenu::regenerateGui(v2u32 screensize)
@@ -315,6 +363,67 @@ void GUILuantiPlusMenu::regenerateGui(v2u32 screensize)
 	DesiredRect = core::rect<s32>(0, 0, (s32)screensize.X, (s32)screensize.Y);
 	recalculateAbsolutePosition(false);
 	computeLayout(screensize);
+}
+
+bool GUILuantiPlusMenu::callLua(const std::string &func, const std::string &argjson,
+		std::string *result)
+{
+	if (!m_lua)
+		return false;
+	std::string out = m_lua(func, argjson);
+	if (result)
+		*result = out;
+	return true;
+}
+
+void GUILuantiPlusMenu::showNotice(const std::string &text)
+{
+	m_notice = text;
+	m_notice_until = porting::getTimeMs() + 3000;
+}
+
+int GUILuantiPlusMenu::rowCount() const
+{
+	if (m_confirm != Confirm::None || m_new_world)
+		return 0;
+	if (m_section == 1)
+		return (int)m_servers.size();
+	if (m_section == 2)
+		return (int)m_worlds.size();
+	if (m_section == 3)
+		return (int)m_pkgs.size();
+	return 0;
+}
+
+void GUILuantiPlusMenu::clampScroll(v2u32 screensize)
+{
+	(void)screensize;
+	if (rowCount() <= 0 || m_layout.list.getHeight() <= 0) {
+		m_scroll_px = 0.0f;
+		return;
+	}
+	const f32 pad = 0.10f * m_layout.u;
+	const f32 inner_h = (f32)m_layout.list.getHeight() - 2.0f * pad;
+	const f32 total = (f32)rowCount() * (f32)m_row_h;
+	const f32 max_scroll = std::max(0.0f, total - inner_h);
+	m_scroll_px = std::clamp(m_scroll_px, 0.0f, max_scroll);
+}
+
+void GUILuantiPlusMenu::addButton(const std::string &id, const std::string &label,
+		bool primary, bool small, s32 x, s32 y, s32 h, s32 *next_x)
+{
+	const unsigned int fpx = fontPx(m_layout.u, small ? 0.74f : 0.86f);
+	s32 w = (s32)textWidth(label, fpx, true) + (s32)(0.95f * m_layout.u);
+	w = std::max<s32>(w, (s32)((small ? 1.40f : 2.00f) * m_layout.u));
+	Button b;
+	b.id = id;
+	b.label = label;
+	b.primary = primary;
+	b.small = small;
+	b.rect = core::rect<s32>(x, y, x + w, y + h);
+	m_layout.buttons.push_back(b);
+	if (next_x)
+		*next_x = x + w + (s32)(0.22f * m_layout.u);
 }
 
 void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
@@ -332,8 +441,7 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	const unsigned int tpx = fontPx(u, 1.28f);
 	const s32 max_tw = (s32)(4.20f * u) - (s32)(0.50f * u);
 	for (size_t i = 0; i < defs.size(); i++) {
-		const s32 tw = std::min((s32)textWidth(defs[i].title, tpx, true),
-				max_tw);
+		const s32 tw = std::min((s32)textWidth(defs[i].title, tpx, true), max_tw);
 		const s32 x = m_layout.ox + (s32)(0.30f * u);
 		const s32 y = m_layout.oy + (s32)((2.10f + (f32)i * 0.96f) * u);
 		m_layout.titles.emplace_back(x, y - (s32)(0.10f * u),
@@ -350,6 +458,7 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	const s32 cy = m_layout.oy + (s32)(0.42f * u);
 	m_layout.content = core::rect<s32>(cx, cy,
 			(s32)W - (s32)(0.45f * u), cy + (s32)(8.4f * u));
+	const s32 cw = m_layout.content.getWidth();
 
 	const unsigned int bpx = fontPx(u, 0.95f);
 	s32 bw = (s32)textWidth("Open classic menu (temporary)", bpx, true) +
@@ -357,6 +466,190 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	bw = std::max<s32>(bw, (s32)(3.2f * u));
 	m_layout.classic = core::rect<s32>(cx, cy + (s32)(6.30f * u),
 			cx + bw, cy + (s32)(7.02f * u));
+
+	m_layout.buttons.clear();
+	for (auto &r : m_layout.field_label)
+		r = core::rect<s32>(0, 0, 0, 0);
+	for (auto &r : m_layout.field_box)
+		r = core::rect<s32>(0, 0, 0, 0);
+	m_layout.list = core::rect<s32>(0, 0, 0, 0);
+	m_layout.details = core::rect<s32>(0, 0, 0, 0);
+	m_layout.overlay = core::rect<s32>(0, 0, 0, 0);
+	m_layout.overlay_sub = core::rect<s32>(0, 0, 0, 0);
+	m_row_h = (f32)std::max<s32>((s32)(0.80f * u), 36);
+
+	const s32 gap = (s32)(0.22f * u);
+
+	if (m_confirm != Confirm::None) {
+		// Confirmation overlay (delete world / uninstall package).
+		const s32 ow = (s32)(6.8f * u), oh = (s32)(2.55f * u);
+		m_layout.overlay = core::rect<s32>((s32)((W - ow) / 2),
+				(s32)((H - oh) / 2), (s32)((W + ow) / 2), (s32)((H + oh) / 2));
+		const s32 bh = (s32)(0.72f * u);
+		const s32 by = m_layout.overlay.LowerRightCorner.Y - bh - (s32)(0.34f * u);
+		const std::string confirm_label =
+				(m_confirm == Confirm::DeleteWorld) ? "Delete" : "Uninstall";
+		const unsigned int fpx = fontPx(u, 0.86f);
+		const s32 w_confirm = std::max<s32>((s32)(2.0f * u),
+				(s32)textWidth(confirm_label, fpx, true) + (s32)(0.95f * u));
+		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
+				(s32)textWidth("Cancel", fpx, true) + (s32)(0.95f * u));
+		s32 bx = m_layout.overlay.LowerRightCorner.X - (s32)(0.34f * u) -
+				w_confirm;
+		Button b;
+		b.id = "ov_confirm";
+		b.label = confirm_label;
+		b.primary = true;
+		b.rect = core::rect<s32>(bx, by, bx + w_confirm, by + bh);
+		m_layout.buttons.push_back(b);
+		bx -= w_cancel + gap;
+		b.id = "ov_cancel";
+		b.label = "Cancel";
+		b.primary = false;
+		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
+		m_layout.buttons.push_back(b);
+	} else if (m_new_world) {
+		// New world overlay.
+		const s32 ow = (s32)(7.4f * u), oh = (s32)(3.9f * u);
+		m_layout.overlay = core::rect<s32>((s32)((W - ow) / 2),
+				(s32)((H - oh) / 2), (s32)((W + ow) / 2), (s32)((H + oh) / 2));
+		const core::rect<s32> &ov = m_layout.overlay;
+		const s32 pad = (s32)(0.42f * u);
+		core::rect<s32> fb(ov.UpperLeftCorner.X + pad,
+				ov.UpperLeftCorner.Y + (s32)(1.30f * u),
+				ov.LowerRightCorner.X - pad,
+				ov.UpperLeftCorner.Y + (s32)(1.96f * u));
+		m_layout.field_box[(int)Field::NewWorldName] = fb;
+		m_layout.field_label[(int)Field::NewWorldName] =
+				core::rect<s32>(fb.UpperLeftCorner.X,
+						ov.UpperLeftCorner.Y + (s32)(0.98f * u),
+						fb.UpperLeftCorner.X + (s32)(2.4f * u),
+						ov.UpperLeftCorner.Y + (s32)(1.26f * u));
+		// Game chooser row
+		const s32 gy = ov.UpperLeftCorner.Y + (s32)(2.42f * u);
+		m_layout.overlay_sub = core::rect<s32>(ov.UpperLeftCorner.X + pad, gy,
+				ov.LowerRightCorner.X - pad, gy + (s32)(0.62f * u));
+		const s32 sq = (s32)(0.62f * u);
+		s32 bx = ov.LowerRightCorner.X - pad - sq;
+		Button b;
+		b.id = "ov_game_next";
+		b.label = ">";
+		b.small = true;
+		b.rect = core::rect<s32>(bx, gy, bx + sq, gy + sq);
+		m_layout.buttons.push_back(b);
+		bx -= sq + (s32)(0.10f * u);
+		b.id = "ov_game_prev";
+		b.label = "<";
+		b.rect = core::rect<s32>(bx, gy, bx + sq, gy + sq);
+		m_layout.buttons.push_back(b);
+		// Bottom buttons
+		const s32 bh = (s32)(0.72f * u);
+		const s32 by = ov.LowerRightCorner.Y - bh - (s32)(0.34f * u);
+		const unsigned int fpx = fontPx(u, 0.86f);
+		const s32 w_create = std::max<s32>((s32)(2.0f * u),
+				(s32)textWidth("Create", fpx, true) + (s32)(0.95f * u));
+		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
+				(s32)textWidth("Cancel", fpx, true) + (s32)(0.95f * u));
+		bx = ov.LowerRightCorner.X - (s32)(0.34f * u) - w_create;
+		b.id = "ov_create";
+		b.label = "Create";
+		b.primary = true;
+		b.small = false;
+		b.rect = core::rect<s32>(bx, by, bx + w_create, by + bh);
+		m_layout.buttons.push_back(b);
+		bx -= w_cancel + gap;
+		b.id = "ov_cancel";
+		b.label = "Cancel";
+		b.primary = false;
+		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
+		m_layout.buttons.push_back(b);
+	} else if (m_section == 1) {
+		// Multiplayer: server list, 4 fields, 3 buttons.
+		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.54f * u), cx + cw,
+				cy + (s32)(5.02f * u));
+		const f32 gy = cy + (f32)(5.44f * u);
+		const f32 tight = cy + (f32)(5.16f * u);
+		const f32 fh = 0.64f * u;
+		const s32 avail = cw - 3 * gap;
+		const f32 fr[4] = {0.24f, 0.34f, 0.15f, 0.27f};
+		const Field fs[4] = {Field::Name, Field::Address, Field::Port, Field::Password};
+		f32 fx = (f32)cx;
+		for (int i = 0; i < 4; i++) {
+			const s32 fw = (s32)(avail * fr[i]);
+			m_layout.field_label[(int)fs[i]] = core::rect<s32>((s32)fx,
+					(s32)tight, (s32)fx + fw, (s32)tight + (s32)(0.26f * u));
+			m_layout.field_box[(int)fs[i]] = core::rect<s32>((s32)fx, (s32)gy,
+					(s32)fx + fw, (s32)(gy + fh));
+			fx += fw + gap;
+		}
+		const s32 by = cy + (s32)(6.28f * u);
+		const s32 bh = (s32)(0.72f * u);
+		s32 bx = cx;
+		addButton("join", "Join", true, false, bx, by, bh, &bx);
+		const bool is_fav = (m_sel_server >= 0 &&
+				m_sel_server < (int)m_servers.size()) ?
+				m_servers[m_sel_server].favorite : false;
+		addButton("favorite", is_fav ? "Remove favorite" : "Add favorite", false,
+				false, bx, by, bh, &bx);
+		addButton("refresh", "Refresh", false, false, bx, by, bh, &bx);
+	} else if (m_section == 2) {
+		// Solo & Hosting: world list, 2 fields, 4 buttons.
+		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.54f * u), cx + cw,
+				cy + (s32)(5.02f * u));
+		const f32 gy = cy + (f32)(5.44f * u);
+		const f32 tight = cy + (f32)(5.16f * u);
+		const f32 fh = 0.64f * u;
+		const s32 avail = cw - gap;
+		const f32 fr[2] = {0.62f, 0.38f};
+		const Field fs[2] = {Field::Name, Field::Port};
+		f32 fx = (f32)cx;
+		for (int i = 0; i < 2; i++) {
+			const s32 fw = (s32)(avail * fr[i]);
+			m_layout.field_label[(int)fs[i]] = core::rect<s32>((s32)fx,
+					(s32)tight, (s32)fx + fw, (s32)tight + (s32)(0.26f * u));
+			m_layout.field_box[(int)fs[i]] = core::rect<s32>((s32)fx, (s32)gy,
+					(s32)fx + fw, (s32)(gy + fh));
+			fx += fw + gap;
+		}
+		const s32 by = cy + (s32)(6.28f * u);
+		const s32 bh = (s32)(0.72f * u);
+		s32 bx = cx;
+		addButton("play", "Play", true, false, bx, by, bh, &bx);
+		addButton("host", m_host ? "Host: ON" : "Host: OFF", false, false,
+				bx, by, bh, &bx);
+		addButton("newworld", "New world", false, false, bx, by, bh, &bx);
+		addButton("delete", "Delete", false, false, bx, by, bh, &bx);
+	} else if (m_section == 3) {
+		// Content & Mods: sub-tabs, list + details, action buttons.
+		const s32 py = cy + (s32)(1.50f * u);
+		const s32 ph = (s32)(0.50f * u);
+		s32 bx = cx;
+		addButton("sub_games", "Games", m_pkg_kind == 0, true, bx, py, ph, &bx);
+		addButton("sub_mods", "Mods", m_pkg_kind == 1, true, bx, py, ph, &bx);
+		addButton("sub_txps", "Texture packs", m_pkg_kind == 2, true, bx, py, ph, &bx);
+
+		const s32 top = cy + (s32)(2.12f * u);
+		const s32 bot = cy + (s32)(6.06f * u);
+		const s32 left_w = (s32)((cw - gap) * 0.56f);
+		m_layout.list = core::rect<s32>(cx, top, cx + left_w, bot);
+		m_layout.details = core::rect<s32>(cx + left_w + gap, top, cx + cw, bot);
+
+		const s32 by = cy + (s32)(6.26f * u);
+		const s32 bh = (s32)(0.72f * u);
+		bx = cx;
+		const PkgEntry *sel = (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size()) ?
+				&m_pkgs[m_sel_pkg] : nullptr;
+		if (sel && m_pkg_kind == 2) {
+			addButton("txp_toggle", sel->enabled ? "Disable" : "Enable",
+					!sel->enabled, false, bx, by, bh, &bx);
+			if (sel->enabled && sel->order > 1)
+				addButton("txp_up", "Move up", false, false, bx, by, bh, &bx);
+			addButton("txp_down", "Move down", false, false, bx, by, bh, &bx);
+		}
+		addButton(sel ? "uninstall" : "uninstall_off", "Uninstall", false, false,
+				bx, by, bh, &bx);
+		addButton("contentdb", "Browse ContentDB", true, false, bx, by, bh, &bx);
+	}
 }
 
 video::ITexture *GUILuantiPlusMenu::packTexture(video::IVideoDriver *driver,
@@ -375,6 +668,8 @@ void GUILuantiPlusMenu::loadAssets(video::IVideoDriver *driver)
 	m_assets_loaded = true;
 	m_logo_tex = packTexture(driver, "lp_logo.png");
 	m_card_tex = packTexture(driver, "lp_card.png");
+	m_card_dark = packTexture(driver, "lp_card_dark.png");
+	m_field_tex = packTexture(driver, "lp_field.png");
 	m_btn_ghost = packTexture(driver, "lp_btn_ghost.png");
 	m_btn_ghost_hover = packTexture(driver, "lp_btn_ghost_hover.png");
 	m_btn_ghost_pressed = packTexture(driver, "lp_btn_ghost_pressed.png");
@@ -396,20 +691,1506 @@ void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Data loading through the Lua bridge
+// ---------------------------------------------------------------------------
+
+void GUILuantiPlusMenu::refreshOnline(bool syncFields)
+{
+	std::string out;
+	Json::Value root;
+	if (!callLua("online_list", "{}", &out) || !parseJson(out, root))
+		return;
+
+	std::string keep_addr, keep_port;
+	if (syncFields) {
+		m_field_values[(int)Field::Name] = jsonStr(root, "name");
+		m_field_values[(int)Field::Address] = jsonStr(root, "address");
+		m_field_values[(int)Field::Port] = jsonStr(root, "port");
+		if (m_field_values[(int)Field::Port].empty())
+			m_field_values[(int)Field::Port] = "30000";
+	} else if (m_sel_server >= 0 && m_sel_server < (int)m_servers.size()) {
+		keep_addr = m_servers[m_sel_server].address;
+		keep_port = std::to_string(m_servers[m_sel_server].port);
+	}
+
+	m_servers.clear();
+	if (root.isObject() && root["servers"].isArray()) {
+		for (const auto &s : root["servers"]) {
+			ServerEntry e;
+			e.name = jsonStr(s, "name");
+			e.address = jsonStr(s, "address");
+			e.description = jsonStr(s, "description");
+			e.port = jsonInt(s, "port", 30000);
+			e.players = jsonInt(s, "players");
+			e.max_players = jsonInt(s, "max_players");
+			e.ping = jsonInt(s, "ping", -1);
+			e.favorite = jsonBool(s, "favorite");
+			e.compatible = jsonBool(s, "compatible", true);
+			if (!e.address.empty())
+				m_servers.push_back(std::move(e));
+		}
+	}
+
+	m_sel_server = -1;
+	if (!keep_addr.empty()) {
+		for (size_t i = 0; i < m_servers.size(); i++) {
+			if (m_servers[i].address == keep_addr &&
+					std::to_string(m_servers[i].port) == keep_port) {
+				m_sel_server = (int)i;
+				break;
+			}
+		}
+	}
+	if (m_sel_server < 0) {
+		for (size_t i = 0; i < m_servers.size(); i++) {
+			if (m_servers[i].address == m_field_values[(int)Field::Address] &&
+					std::to_string(m_servers[i].port) ==
+							m_field_values[(int)Field::Port]) {
+				m_sel_server = (int)i;
+				break;
+			}
+		}
+	}
+	if (m_sel_server < 0 && !m_servers.empty() && syncFields)
+		m_sel_server = 0;
+	clampScroll(m_layout.screensize);
+}
+
+void GUILuantiPlusMenu::refreshLocal(bool initial)
+{
+	std::string out;
+	Json::Value root;
+	if (!callLua("local_list", "{}", &out) || !parseJson(out, root))
+		return;
+
+	std::string keep_gameid, keep_name;
+	if (m_sel_world >= 0 && m_sel_world < (int)m_worlds.size()) {
+		keep_gameid = m_worlds[m_sel_world].gameid;
+		keep_name = m_worlds[m_sel_world].name;
+	}
+
+	m_worlds.clear();
+	m_games.clear();
+	if (root.isObject() && root["games"].isArray()) {
+		for (const auto &g : root["games"]) {
+			GameEntry e;
+			e.id = jsonStr(g, "id");
+			e.title = jsonStr(g, "title", e.id);
+			if (!e.id.empty())
+				m_games.push_back(std::move(e));
+		}
+	}
+	if (root.isObject() && root["worlds"].isArray()) {
+		for (const auto &w : root["worlds"]) {
+			WorldEntry e;
+			e.index = jsonInt(w, "index");
+			e.name = jsonStr(w, "name");
+			e.game = jsonStr(w, "game");
+			e.gameid = jsonStr(w, "gameid");
+			if (e.index > 0)
+				m_worlds.push_back(std::move(e));
+		}
+	}
+
+	if (initial) {
+		m_field_values[(int)Field::Name] = jsonStr(root, "name");
+		m_field_values[(int)Field::Port] = jsonStr(root, "port");
+		if (m_field_values[(int)Field::Port].empty())
+			m_field_values[(int)Field::Port] = "30000";
+		m_host = false;
+	}
+
+	m_sel_world = -1;
+	if (!keep_name.empty()) {
+		for (size_t i = 0; i < m_worlds.size(); i++) {
+			if (m_worlds[i].name == keep_name && m_worlds[i].gameid == keep_gameid) {
+				m_sel_world = (int)i;
+				break;
+			}
+		}
+	}
+	if (m_sel_world < 0 && initial) {
+		const int last = jsonInt(root, "last") - 1;
+		if (last >= 0 && last < (int)m_worlds.size())
+			m_sel_world = last;
+	}
+	if (m_sel_world < 0 && !m_worlds.empty())
+		m_sel_world = 0;
+	clampScroll(m_layout.screensize);
+}
+
+void GUILuantiPlusMenu::refreshContent()
+{
+	std::string old_path;
+	if (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size())
+		old_path = m_pkgs[m_sel_pkg].path;
+	const int old_sel = m_sel_pkg;
+
+	static const char *const kinds[] = {"games", "mods", "txps"};
+	const int kind = std::clamp(m_pkg_kind, 0, 2);
+
+	Json::Value arg;
+	arg["kind"] = kinds[kind];
+	std::string out;
+	Json::Value root;
+	if (!callLua("content_list", toJson(arg), &out) || !parseJson(out, root))
+		return;
+
+	m_pkgs.clear();
+	if (root.isObject() && root["packages"].isArray()) {
+		for (const auto &p : root["packages"]) {
+			PkgEntry e;
+			e.name = jsonStr(p, "name");
+			e.title = jsonStr(p, "title", e.name);
+			e.type = jsonStr(p, "type");
+			e.path = jsonStr(p, "path");
+			e.description = jsonStr(p, "description");
+			e.author = jsonStr(p, "author");
+			e.enabled = jsonBool(p, "enabled");
+			e.order = jsonInt(p, "order");
+			e.is_modpack = jsonBool(p, "is_modpack");
+			if (!e.path.empty())
+				m_pkgs.push_back(std::move(e));
+		}
+	}
+
+	m_sel_pkg = -1;
+	if (!old_path.empty()) {
+		for (size_t i = 0; i < m_pkgs.size(); i++) {
+			if (m_pkgs[i].path == old_path) {
+				m_sel_pkg = (int)i;
+				break;
+			}
+		}
+	}
+	if (m_sel_pkg < 0 && old_sel >= 0 && old_sel < (int)m_pkgs.size())
+		m_sel_pkg = old_sel;
+	if (m_sel_pkg < 0 && !m_pkgs.empty())
+		m_sel_pkg = 0;
+	clampScroll(m_layout.screensize);
+}
+
+void GUILuantiPlusMenu::refreshData(bool initial)
+{
+	switch (m_section) {
+	case 1:
+		refreshOnline(initial);
+		break;
+	case 2:
+		refreshLocal(initial);
+		break;
+	case 3:
+		refreshContent();
+		break;
+	default:
+		break;
+	}
+}
+
+void GUILuantiPlusMenu::pollAsync(u64 now)
+{
+	if (m_section == 1 && now >= m_next_poll_ms) {
+		refreshOnline(false);
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		m_online_pending = false;
+		m_next_poll_ms = now + 2500;
+	}
+}
+
 void GUILuantiPlusMenu::switchSection(int section)
 {
 	if (section < 0 || section >= (int)sections().size() || section == m_section)
 		return;
+#ifdef __ANDROID__
+	if (m_edit_field != Field::None)
+		m_jni_field_name.clear();
+#endif
+	m_edit_field = Field::None;
+	m_confirm = Confirm::None;
+	m_new_world = false;
 	m_section = section;
 	m_fade_start_ms = porting::getTimeMs();
+	m_scroll_px = 0.0f;
+	m_notice.clear();
+	m_drag_active = false;
+	computeLayout(m_layout.screensize);
+	refreshData(true);
+	computeLayout(m_layout.screensize);
+	clampScroll(m_layout.screensize);
 }
 
 void GUILuantiPlusMenu::closeNativeMenu()
 {
 	if (m_on_close)
 		m_on_close();
-	// deletingMenu() restores visibility and focus of the classic menu below.
 	quitMenu();
+}
+
+void GUILuantiPlusMenu::setFieldValue(Field field, const std::string &value, bool commit)
+{
+	if (field <= Field::None || field >= Field::Count)
+		return;
+	std::string v = value;
+	if (field == Field::Port) {
+		std::string digits;
+		for (char c : v) {
+			if (std::isdigit((unsigned char)c) && digits.size() < 5)
+				digits += c;
+		}
+		v = digits;
+		if (commit && v.empty())
+			v = "30000";
+	} else if (commit) {
+		v = trimStr(v);
+	}
+	m_field_values[(int)field] = v;
+	if (commit && (field == Field::Address || field == Field::Port) && m_lua) {
+		Json::Value arg;
+		arg["address"] = m_field_values[(int)Field::Address];
+		arg["port"] = m_field_values[(int)Field::Port];
+		callLua("online_select", toJson(arg));
+		if (m_section == 1) {
+			m_sel_server = -1;
+			for (size_t i = 0; i < m_servers.size(); i++) {
+				if (m_servers[i].address == m_field_values[(int)Field::Address] &&
+						std::to_string(m_servers[i].port) ==
+								m_field_values[(int)Field::Port]) {
+					m_sel_server = (int)i;
+					break;
+				}
+			}
+		}
+	}
+}
+
+void GUILuantiPlusMenu::startEdit(Field field)
+{
+	if (field <= Field::None || field >= Field::Count)
+		return;
+	m_edit_field = field;
+	m_notice.clear();
+#ifdef __ANDROID__
+	if (!porting::hasPhysicalKeyboardAndroid()) {
+		m_jni_field_name = "lp_field";
+		porting::showTextInputDialog("", m_field_values[(int)field],
+				field == Field::Password ? 3 : 2);
+	} else {
+		m_jni_field_name.clear();
+	}
+#endif
+}
+
+#ifdef __ANDROID__
+void GUILuantiPlusMenu::getAndroidUIInput()
+{
+	const porting::AndroidDialogState state = getAndroidUIInputState();
+	if (state == porting::DIALOG_SHOWN)
+		return;
+	if (m_edit_field == Field::None) {
+		m_jni_field_name.clear();
+		return;
+	}
+	Field field = m_edit_field;
+	m_edit_field = Field::None;
+	m_jni_field_name.clear();
+	if (state == porting::DIALOG_CANCELED)
+		return;
+	if (porting::getLastInputDialogType() == porting::TEXT_INPUT) {
+		setFieldValue(field, porting::getInputDialogMessage(), true);
+		computeLayout(m_layout.screensize);
+	}
+}
+#endif
+
+void GUILuantiPlusMenu::selectRow(int row, u64 now)
+{
+	(void)now;
+	if (row < 0)
+		return;
+	if (m_section == 1 && row < (int)m_servers.size()) {
+		m_sel_server = row;
+		const ServerEntry &s = m_servers[row];
+		m_field_values[(int)Field::Address] = s.address;
+		m_field_values[(int)Field::Port] = std::to_string(s.port);
+		Json::Value arg;
+		arg["address"] = s.address;
+		arg["port"] = s.port;
+		callLua("online_select", toJson(arg));
+	} else if (m_section == 2 && row < (int)m_worlds.size()) {
+		m_sel_world = row;
+	} else if (m_section == 3 && row < (int)m_pkgs.size()) {
+		m_sel_pkg = row;
+	} else {
+		return;
+	}
+	computeLayout(m_layout.screensize);
+}
+
+void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
+{
+	if (id == "ov_cancel") {
+		m_confirm = Confirm::None;
+		m_new_world = false;
+		m_edit_field = Field::None;
+		computeLayout(m_layout.screensize);
+		return;
+	}
+	if (id == "ov_game_prev" || id == "ov_game_next") {
+		if (!m_games.empty()) {
+			const int n = (int)m_games.size();
+			m_new_game_idx += (id == "ov_game_next") ? 1 : -1;
+			m_new_game_idx = ((m_new_game_idx % n) + n) % n;
+		}
+		computeLayout(m_layout.screensize);
+		return;
+	}
+	if (id == "ov_create") {
+		const std::string name = trimStr(m_field_values[(int)Field::NewWorldName]);
+		if (name.empty()) {
+			showNotice("Enter a world name.");
+			return;
+		}
+		if (m_games.empty() || m_new_game_idx < 0 ||
+				m_new_game_idx >= (int)m_games.size()) {
+			showNotice("No game is installed.");
+			return;
+		}
+		Json::Value arg;
+		arg["name"] = name;
+		arg["gameid"] = m_games[m_new_game_idx].id;
+		std::string out;
+		Json::Value res;
+		callLua("local_create", toJson(arg), &out);
+		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
+		if (!err.empty()) {
+			showNotice("Could not create the world: " + err);
+			return;
+		}
+		m_new_world = false;
+		m_edit_field = Field::None;
+		refreshLocal(false);
+		for (size_t i = 0; i < m_worlds.size(); i++) {
+			if (m_worlds[i].name == name) {
+				m_sel_world = (int)i;
+				break;
+			}
+		}
+		showNotice("World created.");
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	}
+	if (id == "ov_confirm") {
+		if (m_confirm == Confirm::DeleteWorld) {
+			if (m_sel_world >= 0 && m_sel_world < (int)m_worlds.size()) {
+				Json::Value arg;
+				arg["index"] = m_worlds[m_sel_world].index;
+				std::string out;
+				Json::Value res;
+				callLua("local_delete", toJson(arg), &out);
+				const std::string err = parseJson(out, res) ?
+						jsonStr(res, "error") : "";
+				showNotice(err.empty() ? "World deleted." : err);
+				m_confirm = Confirm::None;
+				refreshLocal(false);
+			}
+		} else if (m_confirm == Confirm::UninstallPkg) {
+			if (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size()) {
+				Json::Value arg;
+				arg["path"] = m_pkgs[m_sel_pkg].path;
+				arg["type"] = m_pkgs[m_sel_pkg].type;
+				std::string out;
+				Json::Value res;
+				callLua("content_uninstall", toJson(arg), &out);
+				const std::string err = parseJson(out, res) ?
+						jsonStr(res, "error") : "";
+				showNotice(err.empty() ? "Package removed." : err);
+				m_confirm = Confirm::None;
+				refreshContent();
+			}
+		}
+		m_confirm = Confirm::None;
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	}
+
+	if (m_confirm != Confirm::None || m_new_world)
+		return;
+
+	if (id == "classic") {
+		closeNativeMenu();
+		return;
+	}
+
+	// Multiplayer
+	if (id == "join") {
+		const std::string addr = trimStr(m_field_values[(int)Field::Address]);
+		const int port = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		if (addr.empty() || port < 1 || port > 65535) {
+			showNotice("Enter a valid address and port.");
+			return;
+		}
+		Json::Value arg;
+		arg["address"] = addr;
+		arg["port"] = port;
+		arg["name"] = trimStr(m_field_values[(int)Field::Name]);
+		arg["password"] = m_field_values[(int)Field::Password];
+		std::string out;
+		Json::Value res;
+		callLua("online_join", toJson(arg), &out);
+		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
+		if (!err.empty())
+			showNotice("Could not join: " + err);
+		return;
+	} else if (id == "favorite") {
+		if (m_sel_server < 0 || m_sel_server >= (int)m_servers.size()) {
+			showNotice("Select a server or enter its address first.");
+			return;
+		}
+		ServerEntry s = m_servers[m_sel_server];
+		Json::Value arg;
+		arg["address"] = s.address;
+		arg["port"] = s.port;
+		arg["favorite"] = !s.favorite;
+		callLua("online_favorite", toJson(arg));
+		showNotice(s.favorite ? "Removed from favorites." : "Added to favorites.");
+		refreshOnline(false);
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	} else if (id == "refresh") {
+		callLua("online_refresh", "{}");
+		m_online_pending = true;
+		m_next_poll_ms = now + 700;
+		showNotice("Refreshing server list...");
+		refreshOnline(false);
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	}
+
+	// Solo & Hosting
+	if (id == "play") {
+		if (m_sel_world < 0 || m_sel_world >= (int)m_worlds.size()) {
+			showNotice("Create or select a world first.");
+			return;
+		}
+		const int port = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		if (port < 1 || port > 65535) {
+			showNotice("Enter a valid port.");
+			return;
+		}
+		Json::Value arg;
+		arg["index"] = m_worlds[m_sel_world].index;
+		arg["name"] = trimStr(m_field_values[(int)Field::Name]);
+		arg["port"] = std::to_string(port);
+		arg["host"] = m_host;
+		std::string out;
+		Json::Value res;
+		callLua("local_play", toJson(arg), &out);
+		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
+		if (!err.empty())
+			showNotice("Could not start: " + err);
+		return;
+	} else if (id == "host") {
+		m_host = !m_host;
+		computeLayout(m_layout.screensize);
+		return;
+	} else if (id == "newworld") {
+		m_new_world = true;
+		m_confirm = Confirm::None;
+		m_field_values[(int)Field::NewWorldName].clear();
+		m_new_game_idx = 0;
+		if (m_sel_world >= 0 && m_sel_world < (int)m_worlds.size()) {
+			for (size_t i = 0; i < m_games.size(); i++) {
+				if (m_games[i].id == m_worlds[m_sel_world].gameid) {
+					m_new_game_idx = (int)i;
+					break;
+				}
+			}
+		}
+		computeLayout(m_layout.screensize);
+		startEdit(Field::NewWorldName);
+		return;
+	} else if (id == "delete") {
+		if (m_sel_world < 0 || m_sel_world >= (int)m_worlds.size()) {
+			showNotice("Select a world first.");
+			return;
+		}
+		m_confirm = Confirm::DeleteWorld;
+		computeLayout(m_layout.screensize);
+		return;
+	}
+
+	// Content & Mods
+	if (id == "sub_games" || id == "sub_mods" || id == "sub_txps") {
+		m_pkg_kind = (id == "sub_games") ? 0 : (id == "sub_mods") ? 1 : 2;
+		m_sel_pkg = -1;
+		m_scroll_px = 0.0f;
+		refreshContent();
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	} else if (id == "txp_toggle") {
+		if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size())
+			return;
+		Json::Value arg;
+		arg["path"] = m_pkgs[m_sel_pkg].path;
+		arg["enable"] = !m_pkgs[m_sel_pkg].enabled;
+		callLua("content_toggle", toJson(arg));
+		refreshContent();
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	} else if (id == "txp_up" || id == "txp_down") {
+		if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size())
+			return;
+		Json::Value arg;
+		arg["path"] = m_pkgs[m_sel_pkg].path;
+		arg["delta"] = (id == "txp_up") ? -1 : 1;
+		callLua("content_move", toJson(arg));
+		refreshContent();
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	} else if (id == "uninstall") {
+		if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size()) {
+			showNotice("Select a package first.");
+			return;
+		}
+		m_confirm = Confirm::UninstallPkg;
+		computeLayout(m_layout.screensize);
+		return;
+	} else if (id == "contentdb") {
+		Json::Value arg;
+		arg["tab"] = "content";
+		arg["dialog"] = "btn_contentdb";
+		callLua("open_classic", toJson(arg));
+		closeNativeMenu();
+		return;
+	}
+}
+
+s32 GUILuantiPlusMenu::listRowAt(s32 x, s32 y) const
+{
+	const Layout &L = m_layout;
+	if (L.list.getWidth() <= 0 || L.list.getHeight() <= 0)
+		return -1;
+	const s32 pad = (s32)(0.10f * L.u);
+	core::rect<s32> inner = L.list;
+	inner.UpperLeftCorner.X += pad;
+	inner.UpperLeftCorner.Y += pad;
+	inner.LowerRightCorner.X -= pad;
+	inner.LowerRightCorner.Y -= pad;
+	if (!inner.isPointInside(core::position2d<s32>(x, y)))
+		return -1;
+	const f32 rel = (f32)(y - inner.UpperLeftCorner.Y) + m_scroll_px;
+	const int row = (int)(rel / m_row_h);
+	if (row < 0 || row >= rowCount())
+		return -1;
+	return row;
+}
+
+bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
+{
+	const u64 now = porting::getTimeMs();
+
+	if (event.EventType == EET_KEY_INPUT_EVENT && m_edit_field != Field::None) {
+		if (!event.KeyInput.PressedDown)
+			return true;
+		const EKEY_CODE key = event.KeyInput.Key;
+		if (key == KEY_ESCAPE) {
+			m_edit_field = Field::None;
+			return true;
+		}
+		if (key == KEY_RETURN) {
+			Field f = m_edit_field;
+			m_edit_field = Field::None;
+			setFieldValue(f, m_field_values[(int)f], true);
+			computeLayout(m_layout.screensize);
+			return true;
+		}
+		if (key == KEY_BACK) {
+			std::string &v = m_field_values[(int)m_edit_field];
+			if (!v.empty()) {
+				size_t p = v.size() - 1;
+				while (p > 0 && ((unsigned char)v[p] & 0xC0) == 0x80)
+					p--;
+				v.erase(p);
+			}
+			return true;
+		}
+		const wchar_t ch = event.KeyInput.Char;
+		if (ch >= 32 && ch != 127) {
+			std::string &v = m_field_values[(int)m_edit_field];
+			if (v.size() < 160)
+				setFieldValue(m_edit_field,
+						v + wide_to_utf8(std::wstring(1, ch)), false);
+			return true;
+		}
+		return true;
+	}
+
+	if (event.EventType == EET_MOUSE_INPUT_EVENT) {
+		const s32 x = event.MouseInput.X;
+		const s32 y = event.MouseInput.Y;
+		const core::position2d<s32> pos(x, y);
+
+		if (event.MouseInput.Event == EMIE_LMOUSE_PRESSED_DOWN) {
+			m_pointer = pos;
+			if (m_confirm != Confirm::None || m_new_world) {
+				for (const auto &b : m_layout.buttons) {
+					if (b.rect.isPointInside(pos)) {
+						handleAction(b.id, now);
+						return true;
+					}
+				}
+				if (m_new_world) {
+					const core::rect<s32> &fb =
+							m_layout.field_box[(int)Field::NewWorldName];
+					if (fb.getWidth() > 0 && fb.isPointInside(pos))
+						startEdit(Field::NewWorldName);
+				}
+				return true;
+			}
+			if (m_layout.settings.isPointInside(pos)) {
+				closeNativeMenu();
+				return true;
+			}
+			const auto &defs = sections();
+			for (size_t i = 0; i < m_layout.titles.size() && i < defs.size(); i++) {
+				if (m_layout.titles[i].isPointInside(pos)) {
+					switchSection((int)i);
+					return true;
+				}
+			}
+			if ((m_section == 0 || m_section == 4) &&
+					m_layout.classic.isPointInside(pos)) {
+				closeNativeMenu();
+				return true;
+			}
+			for (const auto &b : m_layout.buttons) {
+				if (b.rect.isPointInside(pos)) {
+					handleAction(b.id, now);
+					return true;
+				}
+			}
+			for (int f = 1; f < (int)Field::Count; f++) {
+				const core::rect<s32> &r = m_layout.field_box[f];
+				if (r.getWidth() > 0 && r.isPointInside(pos)) {
+					startEdit((Field)f);
+					return true;
+				}
+			}
+			if (m_section >= 1 && m_section <= 3 &&
+					m_layout.list.isPointInside(pos) && rowCount() > 0) {
+				m_drag_active = true;
+				m_drag_moved = false;
+				m_drag_start_x = x;
+				m_drag_start_y = y;
+				m_drag_last_y = y;
+				m_drag_start_scroll = m_scroll_px;
+				return true;
+			}
+			if (m_edit_field != Field::None)
+				m_edit_field = Field::None;
+			return true;
+		}
+
+		if (event.MouseInput.Event == EMIE_MOUSE_MOVED) {
+			m_pointer = pos;
+			if (m_drag_active) {
+				const s32 thresh = std::max<s32>(10, (s32)(0.14f * m_layout.u));
+				if (std::abs(y - m_drag_start_y) > thresh)
+					m_drag_moved = true;
+				if (m_drag_moved) {
+					m_scroll_px = m_drag_start_scroll +
+							(f32)(m_drag_start_y - y);
+					clampScroll(m_layout.screensize);
+				}
+				return true;
+			}
+			return false;
+		}
+
+		if (event.MouseInput.Event == EMIE_LMOUSE_LEFT_UP) {
+			m_pointer = pos;
+			if (m_drag_active) {
+				m_drag_active = false;
+				if (!m_drag_moved) {
+					const int row = listRowAt(x, y);
+					if (row >= 0)
+						selectRow(row, now);
+				}
+				return true;
+			}
+			if (m_confirm != Confirm::None || m_new_world)
+				return true;
+			return Parent ? Parent->OnEvent(event) : false;
+		}
+
+		if (event.MouseInput.Event == EMIE_MOUSE_WHEEL) {
+			if (m_confirm == Confirm::None && !m_new_world &&
+					m_section >= 1 && m_section <= 3 && rowCount() > 0) {
+				m_scroll_px -= event.MouseInput.Wheel * m_row_h;
+				clampScroll(m_layout.screensize);
+				return true;
+			}
+		}
+	}
+
+	return Parent ? Parent->OnEvent(event) : false;
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+void GUILuantiPlusMenu::drawBackground(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const v2u32 size = m_layout.screensize;
+	const s32 W = (s32)size.X, H = (s32)size.Y;
+	refreshBackground(driver);
+	if (m_bg_tex) {
+		const core::dimension2d<u32> dim = m_bg_tex->getOriginalSize();
+		if (dim.Width > 0 && dim.Height > 0) {
+			const f32 scale = std::max((f32)W / (f32)dim.Width,
+					(f32)H / (f32)dim.Height);
+			const f32 sw = (f32)W / scale, sh = (f32)H / scale;
+			const f32 sx0 = ((f32)dim.Width - sw) * 0.5f;
+			const f32 sy0 = ((f32)dim.Height - sh) * 0.5f;
+			core::rect<s32> src((s32)sx0, (s32)sy0,
+					(s32)(sx0 + sw), (s32)(sy0 + sh));
+			draw2DImageFilterScaled(driver, m_bg_tex,
+					core::rect<s32>(0, 0, W, H), src, nullptr, nullptr, true);
+		}
+	}
+	// Dark veil so white text stays readable on every screenshot.
+	driver->draw2DRectangle(video::SColor(110, 5, 5, 5),
+			core::rect<s32>(0, 0, W, H));
+	// Left column gradient behind the section titles.
+	const s32 left_w = (s32)(4.55f * m_layout.u);
+	const int bands = 8;
+	for (int i = 0; i < bands; i++) {
+		const s32 x0 = left_w * i / bands;
+		const s32 x1 = left_w * (i + 1) / bands;
+		const s32 a = (s32)(145.0f * (1.0f - (f32)i / (f32)bands));
+		driver->draw2DRectangle(video::SColor(a, 5, 5, 5),
+				core::rect<s32>(x0, 0, x1, H));
+	}
+	// Bottom gradient behind the footer credits.
+	const s32 bar_h = std::max<s32>((s32)(0.95f * m_layout.u), 36);
+	const int rows = 5;
+	for (int i = 0; i < rows; i++) {
+		const s32 y0 = H - bar_h + bar_h * i / rows;
+		const s32 y1 = H - bar_h + bar_h * (i + 1) / rows;
+		const s32 a = (s32)(150.0f * ((f32)i / (f32)rows));
+		driver->draw2DRectangle(video::SColor(a, 5, 5, 5),
+				core::rect<s32>(0, y0, W, y1));
+	}
+}
+
+void GUILuantiPlusMenu::drawChrome(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	const auto &defs = sections();
+
+	// Brand block (logo + name).
+	const s32 logo_sz = (s32)(1.02f * u);
+	const s32 lx = L.ox + (s32)(0.34f * u);
+	const s32 ly = L.oy + (s32)(0.42f * u);
+	if (m_logo_tex) {
+		const core::dimension2d<u32> ld = m_logo_tex->getOriginalSize();
+		driver->draw2DImage(m_logo_tex,
+				core::rect<s32>(lx, ly, lx + logo_sz, ly + logo_sz),
+				core::rect<s32>(0, 0, (s32)ld.Width, (s32)ld.Height),
+				nullptr, nullptr, true);
+	}
+	const s32 bx = lx + logo_sz + (s32)(0.22f * u);
+	drawString(driver, nullptr, "LuaCraft", bx, ly + (s32)(0.02f * u),
+			fontPx(u, 1.02f), true, COL_TITLE);
+	drawString(driver, nullptr, "ANDROID CLIENT", bx, ly + (s32)(0.62f * u),
+			fontPx(u, 0.46f), true, COL_MUTED);
+
+	// Thin separator above the section list.
+	const s32 sep_y = L.oy + (s32)(1.74f * u);
+	driver->draw2DRectangle(COL_LINE, core::rect<s32>(
+			L.ox + (s32)(0.34f * u), sep_y,
+			L.ox + (s32)(4.14f * u), sep_y + 1));
+
+	// Section titles on the left.
+	for (size_t i = 0; i < defs.size() && i < L.titles.size(); i++) {
+		const bool active = ((int)i == m_section);
+		const core::rect<s32> &r = L.titles[i];
+		if (active) {
+			const s32 bar_w = std::max<s32>(3, (s32)(0.055f * u));
+			const s32 y0 = r.UpperLeftCorner.Y + (s32)(0.08f * u);
+			const s32 y1 = r.LowerRightCorner.Y - (s32)(0.10f * u);
+			driver->draw2DRectangle(COL_TITLE,
+					core::rect<s32>(r.UpperLeftCorner.X, y0,
+							r.UpperLeftCorner.X + bar_w, y1));
+		}
+		drawString(driver, &L.titles[i], defs[i].title,
+				r.UpperLeftCorner.X + (s32)(0.22f * u),
+				r.UpperLeftCorner.Y + (s32)(0.06f * u),
+				fontPx(u, 1.28f), true,
+				active ? COL_TITLE : COL_INACTIVE);
+	}
+
+	// Settings (ghost) button, bottom left.
+	{
+		const core::rect<s32> &r = L.settings;
+		drawNine(driver, m_btn_ghost, r, 12, nullptr, u);
+		drawStringCentered(driver, nullptr, "Settings", r,
+				fontPx(u, 0.78f), true, COL_BTN_TEXT);
+		drawString(driver, nullptr, "Native menu - LuaCraft 1.0.0",
+				L.ox + (s32)(0.44f * u), L.oy + (s32)(9.62f * u),
+				fontPx(u, 0.52f), false, COL_FAINT);
+	}
+
+	// Footer credits.
+	const s32 fpx = fontPx(u, 0.56f);
+	const s32 fy = (s32)L.screensize.Y - (s32)(0.42f * u);
+	const std::string credit = std::string("Background: ") +
+			BG_CREDIT_LINES[m_bg_index % (sizeof(BG_CREDIT_LINES) /
+					sizeof(BG_CREDIT_LINES[0]))];
+	core::rect<s32> left_clip((s32)(0.40f * u), fy,
+			(s32)L.screensize.X - (s32)(3.4f * u), fy + (s32)(0.4f * u));
+	drawString(driver, &left_clip, credit, (s32)(0.40f * u), fy, fpx, false,
+			COL_FAINT);
+	drawStringRight(driver, nullptr, "Screenshots CC BY-SA - Wikimedia Commons",
+			(s32)L.screensize.X - (s32)(0.40f * u), fy, fpx, false, COL_FAINT);
+}
+
+void GUILuantiPlusMenu::drawField(video::IVideoDriver *driver, Field field,
+		const std::string &label, const std::string &placeholder, bool password)
+{
+	const Layout &L = m_layout;
+	const s32 idx = (int)field;
+	const core::rect<s32> &r = L.field_box[idx];
+	if (r.getWidth() <= 0 || r.getHeight() <= 0)
+		return;
+	const core::rect<s32> &lr = L.field_label[idx];
+	drawString(driver, nullptr, label, lr.UpperLeftCorner.X,
+			lr.UpperLeftCorner.Y, fontPx(L.u, 0.58f), true, COL_MUTED);
+
+	const bool editing = (m_edit_field == field);
+	drawNine(driver, m_field_tex, r, 14, nullptr, L.u);
+	if (editing) {
+		driver->draw2DRectangle(video::SColor(255, 255, 255, 255),
+				core::rect<s32>(r.UpperLeftCorner.X + (s32)(0.16f * L.u),
+						r.LowerRightCorner.Y - (s32)(0.055f * L.u),
+						r.LowerRightCorner.X - (s32)(0.16f * L.u),
+						r.LowerRightCorner.Y - (s32)(0.025f * L.u)));
+	}
+
+	const std::string &val = m_field_values[idx];
+	std::string shown = val;
+	if (password)
+		shown = std::string(val.size(), '*');
+	const bool empty = shown.empty();
+	if (empty)
+		shown = placeholder;
+	if (editing)
+		shown += "|";
+	const s32 tx = r.UpperLeftCorner.X + (s32)(0.18f * L.u);
+	const unsigned int px = fontPx(L.u, 0.80f);
+	const unsigned int th = textHeight("Ag", px, false);
+	const s32 ty = r.UpperLeftCorner.Y +
+			(r.getHeight() - (s32)th) / 2 - (s32)(0.02f * L.u);
+	core::rect<s32> clip = r;
+	clip.UpperLeftCorner.X += (s32)(0.10f * L.u);
+	clip.LowerRightCorner.X -= (s32)(0.10f * L.u);
+	// Right-align the end of the text when it is too long.
+	gui::IGUIFont *font = getFontPx(px, false);
+	s32 sx = tx;
+	if (font) {
+		const s32 tw = (s32)font->getDimension(utf8_to_wide(shown).c_str()).Width;
+		const s32 avail = clip.getWidth();
+		if (tw > avail)
+			sx = tx - (tw - avail);
+	}
+	drawString(driver, &clip, shown, sx, ty, px, false,
+			empty && !editing ? COL_FAINT : COL_TITLE, false);
+}
+
+void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	drawNine(driver, m_card_tex, L.list, 20, nullptr, u);
+	const s32 pad = (s32)(0.10f * u);
+	core::rect<s32> inner = L.list;
+	inner.UpperLeftCorner.X += pad;
+	inner.UpperLeftCorner.Y += pad;
+	inner.LowerRightCorner.X -= pad;
+	inner.LowerRightCorner.Y -= pad;
+
+	if (m_servers.empty()) {
+		const std::string msg = m_online_pending ?
+				"Loading servers..." :
+				"No servers loaded. Tap Refresh to fetch the public list.";
+		auto lines = wrapText(msg, fontPx(u, 0.80f), false, inner.getWidth() -
+				(s32)(0.8f * u));
+		s32 y = inner.UpperLeftCorner.Y +
+				(inner.getHeight() - (s32)lines.size() * (s32)(0.44f * u)) / 2;
+		for (const auto &ln : lines) {
+			drawStringCentered(driver, &inner, ln,
+					core::rect<s32>(inner.UpperLeftCorner.X, y,
+							inner.LowerRightCorner.X,
+							y + (s32)(0.44f * u)),
+					fontPx(u, 0.80f), false, COL_MUTED);
+			y += (s32)(0.44f * u);
+		}
+		return;
+	}
+
+	const s32 row_h = (s32)m_row_h;
+	const int total = (int)m_servers.size();
+	const int first = std::max(0, (int)(m_scroll_px / (f32)row_h));
+	const f32 frac = m_scroll_px - (f32)first * (f32)row_h;
+	s32 y = inner.UpperLeftCorner.Y - (s32)frac;
+	core::rect<s32> clip = inner;
+	for (int i = first; i < total && y < inner.LowerRightCorner.Y; i++, y += row_h) {
+		const ServerEntry &s = m_servers[i];
+		if (y + row_h <= inner.UpperLeftCorner.Y + 1)
+			continue;
+		const bool sel = (i == m_sel_server);
+		const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
+				inner.LowerRightCorner.X, y + row_h - 3);
+		if (sel) {
+			driver->draw2DRectangle(COL_ROW_SEL, rr);
+			driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
+					rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
+					rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
+					rr.LowerRightCorner.Y));
+		} else if (i > first) {
+			driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
+					rr.UpperLeftCorner.X + (s32)(0.14f * u), y - 1,
+					rr.LowerRightCorner.X - (s32)(0.14f * u), y));
+		}
+		const s32 tx = rr.UpperLeftCorner.X + (s32)(0.22f * u);
+		const s32 tw_max = rr.getWidth() - (s32)(1.9f * u);
+		core::rect<s32> tclip(tx, y, tx + std::max<s32>(40, tw_max), y + row_h);
+		drawString(driver, &tclip, s.name, tx, y + (s32)(0.11f * u),
+				fontPx(u, 0.82f), true, sel ? COL_TITLE : COL_BODY);
+		std::string sub = s.address + ":" + std::to_string(s.port);
+		if (s.max_players > 0) {
+			sub += "   ";
+			sub += std::to_string(s.players) + "/" +
+					std::to_string(s.max_players) + " players";
+		}
+		if (!s.compatible)
+			sub += "   (older server)";
+		drawString(driver, &tclip, sub, tx, y + (s32)(0.47f * u),
+				fontPx(u, 0.60f), false, sel ? COL_BODY : COL_MUTED);
+		if (s.favorite) {
+			drawStringRight(driver, &clip, "FAVORITE",
+					rr.LowerRightCorner.X - (s32)(0.18f * u),
+					y + (s32)(0.16f * u), fontPx(u, 0.54f), true, COL_TITLE);
+		}
+	}
+
+	// Scroll indicator.
+	const f32 total_h = (f32)total * (f32)row_h;
+	const f32 vis_h = (f32)inner.getHeight();
+	if (total_h > vis_h) {
+		const s32 tx1 = inner.LowerRightCorner.X - std::max<s32>(4, (s32)(0.06f * u));
+		const s32 tx0 = tx1 - std::max<s32>(3, (s32)(0.05f * u));
+		driver->draw2DRectangle(video::SColor(40, 255, 255, 255),
+				core::rect<s32>(tx0, inner.UpperLeftCorner.Y, tx1,
+						inner.LowerRightCorner.Y));
+		const f32 thumb_h = std::max((f32)inner.getHeight() * vis_h / total_h,
+				(f32)(0.5f * u));
+		const f32 max_scroll = std::max(1.0f, total_h - vis_h);
+		const f32 tpos = inner.UpperLeftCorner.Y +
+				(f32)(inner.getHeight() - (s32)thumb_h) *
+				(m_scroll_px / max_scroll);
+		driver->draw2DRectangle(COL_TITLE, core::rect<s32>(tx0, (s32)tpos,
+				tx1, (s32)(tpos + thumb_h)));
+	}
+}
+
+void GUILuantiPlusMenu::drawWorldList(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	drawNine(driver, m_card_tex, L.list, 20, nullptr, u);
+	const s32 pad = (s32)(0.10f * u);
+	core::rect<s32> inner = L.list;
+	inner.UpperLeftCorner.X += pad;
+	inner.UpperLeftCorner.Y += pad;
+	inner.LowerRightCorner.X -= pad;
+	inner.LowerRightCorner.Y -= pad;
+
+	if (m_worlds.empty()) {
+		const std::string msg =
+				"No worlds yet. Tap New world to create one.";
+		auto lines = wrapText(msg, fontPx(u, 0.80f), false,
+				inner.getWidth() - (s32)(0.8f * u));
+		s32 y = inner.UpperLeftCorner.Y +
+				(inner.getHeight() - (s32)lines.size() * (s32)(0.44f * u)) / 2;
+		for (const auto &ln : lines) {
+			drawStringCentered(driver, &inner, ln,
+					core::rect<s32>(inner.UpperLeftCorner.X, y,
+							inner.LowerRightCorner.X,
+							y + (s32)(0.44f * u)),
+					fontPx(u, 0.80f), false, COL_MUTED);
+			y += (s32)(0.44f * u);
+		}
+		return;
+	}
+
+	const s32 row_h = (s32)m_row_h;
+	const int total = (int)m_worlds.size();
+	const int first = std::max(0, (int)(m_scroll_px / (f32)row_h));
+	const f32 frac = m_scroll_px - (f32)first * (f32)row_h;
+	s32 y = inner.UpperLeftCorner.Y - (s32)frac;
+	for (int i = first; i < total && y < inner.LowerRightCorner.Y; i++, y += row_h) {
+		const WorldEntry &w = m_worlds[i];
+		if (y + row_h <= inner.UpperLeftCorner.Y + 1)
+			continue;
+		const bool sel = (i == m_sel_world);
+		const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
+				inner.LowerRightCorner.X, y + row_h - 3);
+		if (sel) {
+			driver->draw2DRectangle(COL_ROW_SEL, rr);
+			driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
+					rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
+					rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
+					rr.LowerRightCorner.Y));
+		} else if (i > first) {
+			driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
+					rr.UpperLeftCorner.X + (s32)(0.14f * u), y - 1,
+					rr.LowerRightCorner.X - (s32)(0.14f * u), y));
+		}
+		const s32 tx = rr.UpperLeftCorner.X + (s32)(0.22f * u);
+		core::rect<s32> tclip(tx, y, rr.LowerRightCorner.X - (s32)(0.2f * u),
+				y + row_h);
+		drawString(driver, &tclip, w.name, tx, y + (s32)(0.11f * u),
+				fontPx(u, 0.82f), true, sel ? COL_TITLE : COL_BODY);
+		drawString(driver, &tclip, "Game: " + (w.game.empty() ? w.gameid : w.game),
+				tx, y + (s32)(0.47f * u), fontPx(u, 0.60f), false,
+				sel ? COL_BODY : COL_MUTED);
+	}
+
+	const f32 total_h = (f32)total * (f32)row_h;
+	const f32 vis_h = (f32)inner.getHeight();
+	if (total_h > vis_h) {
+		const s32 tx1 = inner.LowerRightCorner.X - std::max<s32>(4, (s32)(0.06f * u));
+		const s32 tx0 = tx1 - std::max<s32>(3, (s32)(0.05f * u));
+		driver->draw2DRectangle(video::SColor(40, 255, 255, 255),
+				core::rect<s32>(tx0, inner.UpperLeftCorner.Y, tx1,
+						inner.LowerRightCorner.Y));
+		const f32 thumb_h = std::max((f32)inner.getHeight() * vis_h / total_h,
+				(f32)(0.5f * u));
+		const f32 max_scroll = std::max(1.0f, total_h - vis_h);
+		const f32 tpos = inner.UpperLeftCorner.Y +
+				(f32)(inner.getHeight() - (s32)thumb_h) *
+				(m_scroll_px / max_scroll);
+		driver->draw2DRectangle(COL_TITLE, core::rect<s32>(tx0, (s32)tpos,
+				tx1, (s32)(tpos + thumb_h)));
+	}
+}
+
+void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+
+	// Package list
+	drawNine(driver, m_card_tex, L.list, 20, nullptr, u);
+	const s32 pad = (s32)(0.10f * u);
+	core::rect<s32> inner = L.list;
+	inner.UpperLeftCorner.X += pad;
+	inner.UpperLeftCorner.Y += pad;
+	inner.LowerRightCorner.X -= pad;
+	inner.LowerRightCorner.Y -= pad;
+
+	if (m_pkgs.empty()) {
+		std::string msg;
+		if (m_pkg_kind == 0)
+			msg = "No games installed. Tap Browse ContentDB to install one.";
+		else if (m_pkg_kind == 1)
+			msg = "No mods installed. Tap Browse ContentDB to install one.";
+		else
+			msg = "No texture packs installed. Tap Browse ContentDB to install one.";
+		auto lines = wrapText(msg, fontPx(u, 0.76f), false,
+				inner.getWidth() - (s32)(0.6f * u));
+		s32 y = inner.UpperLeftCorner.Y +
+				(inner.getHeight() - (s32)lines.size() * (s32)(0.42f * u)) / 2;
+		for (const auto &ln : lines) {
+			drawStringCentered(driver, &inner, ln,
+					core::rect<s32>(inner.UpperLeftCorner.X, y,
+							inner.LowerRightCorner.X,
+							y + (s32)(0.42f * u)),
+					fontPx(u, 0.76f), false, COL_MUTED);
+			y += (s32)(0.42f * u);
+		}
+	} else {
+		const s32 row_h = (s32)m_row_h;
+		const int total = (int)m_pkgs.size();
+		const int first = std::max(0, (int)(m_scroll_px / (f32)row_h));
+		const f32 frac = m_scroll_px - (f32)first * (f32)row_h;
+		s32 y = inner.UpperLeftCorner.Y - (s32)frac;
+		for (int i = first; i < total && y < inner.LowerRightCorner.Y;
+				i++, y += row_h) {
+			const PkgEntry &p = m_pkgs[i];
+			if (y + row_h <= inner.UpperLeftCorner.Y + 1)
+				continue;
+			const bool sel = (i == m_sel_pkg);
+			const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
+					inner.LowerRightCorner.X, y + row_h - 3);
+			if (sel) {
+				driver->draw2DRectangle(COL_ROW_SEL, rr);
+				driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
+						rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
+						rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
+						rr.LowerRightCorner.Y));
+			} else if (i > first) {
+				driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
+						rr.UpperLeftCorner.X + (s32)(0.12f * u), y - 1,
+						rr.LowerRightCorner.X - (s32)(0.12f * u), y));
+			}
+			const s32 tx = rr.UpperLeftCorner.X + (s32)(0.18f * u);
+			core::rect<s32> tclip(tx, y,
+					rr.LowerRightCorner.X - (s32)(0.85f * u), y + row_h);
+			drawString(driver, &tclip, p.title, tx, y + (s32)(0.10f * u),
+					fontPx(u, 0.80f), true, sel ? COL_TITLE : COL_BODY);
+			std::string sub = p.author.empty() ? p.name : (p.name + " - " + p.author);
+			if (m_pkg_kind == 2 && p.enabled && p.order > 0)
+				sub += "   #" + std::to_string(p.order);
+			drawString(driver, &tclip, sub, tx, y + (s32)(0.46f * u),
+					fontPx(u, 0.58f), false, sel ? COL_BODY : COL_MUTED);
+			if (m_pkg_kind == 2) {
+				drawStringRight(driver, &inner, p.enabled ? "ON" : "OFF",
+						rr.LowerRightCorner.X - (s32)(0.14f * u),
+						y + (s32)(0.16f * u), fontPx(u, 0.52f), true,
+						p.enabled ? COL_TITLE : COL_FAINT);
+			} else if (p.is_modpack) {
+				drawStringRight(driver, &inner, "PACK",
+						rr.LowerRightCorner.X - (s32)(0.14f * u),
+						y + (s32)(0.16f * u), fontPx(u, 0.52f), true, COL_MUTED);
+			}
+		}
+
+		const f32 total_h = (f32)total * (f32)row_h;
+		const f32 vis_h = (f32)inner.getHeight();
+		if (total_h > vis_h) {
+			const s32 tx1 = inner.LowerRightCorner.X -
+					std::max<s32>(4, (s32)(0.06f * u));
+			const s32 tx0 = tx1 - std::max<s32>(3, (s32)(0.05f * u));
+			driver->draw2DRectangle(video::SColor(40, 255, 255, 255),
+					core::rect<s32>(tx0, inner.UpperLeftCorner.Y, tx1,
+							inner.LowerRightCorner.Y));
+			const f32 thumb_h = std::max((f32)inner.getHeight() * vis_h / total_h,
+					(f32)(0.5f * u));
+			const f32 max_scroll = std::max(1.0f, total_h - vis_h);
+			const f32 tpos = inner.UpperLeftCorner.Y +
+					(f32)(inner.getHeight() - (s32)thumb_h) *
+					(m_scroll_px / max_scroll);
+			driver->draw2DRectangle(COL_TITLE, core::rect<s32>(tx0, (s32)tpos,
+					tx1, (s32)(tpos + thumb_h)));
+		}
+	}
+
+	// Details panel
+	drawNine(driver, m_card_dark, L.details, 18, nullptr, u);
+	const s32 dpad = (s32)(0.34f * u);
+	core::rect<s32> din = L.details;
+	din.UpperLeftCorner.X += dpad;
+	din.UpperLeftCorner.Y += dpad;
+	din.LowerRightCorner.X -= dpad;
+	din.LowerRightCorner.Y -= dpad;
+	if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size()) {
+		const std::string msg = "Select an item to see its details.";
+		auto lines = wrapText(msg, fontPx(u, 0.78f), false, din.getWidth());
+		s32 y = din.UpperLeftCorner.Y +
+				(din.getHeight() - (s32)lines.size() * (s32)(0.42f * u)) / 2;
+		for (const auto &ln : lines) {
+			drawStringCentered(driver, &din, ln,
+					core::rect<s32>(din.UpperLeftCorner.X, y,
+							din.LowerRightCorner.X, y + (s32)(0.42f * u)),
+					fontPx(u, 0.78f), false, COL_MUTED);
+			y += (s32)(0.42f * u);
+		}
+		return;
+	}
+	const PkgEntry &p = m_pkgs[m_sel_pkg];
+	s32 dy = din.UpperLeftCorner.Y;
+	{
+		auto tl = wrapText(p.title, fontPx(u, 0.96f), true, din.getWidth());
+		for (const auto &ln : tl) {
+			drawString(driver, &din, ln, din.UpperLeftCorner.X, dy,
+					fontPx(u, 0.96f), true, COL_TITLE);
+			dy += (s32)(0.48f * u);
+		}
+	}
+	{
+		std::string meta = p.name;
+		if (!p.author.empty())
+			meta += "  -  " + p.author;
+		drawString(driver, &din, meta, din.UpperLeftCorner.X, dy,
+				fontPx(u, 0.62f), false, COL_MUTED);
+		dy += (s32)(0.42f * u);
+	}
+	if (m_pkg_kind == 2) {
+		drawString(driver, &din, p.enabled ? "Enabled" : "Disabled",
+				din.UpperLeftCorner.X, dy, fontPx(u, 0.62f), true,
+				p.enabled ? COL_TITLE : COL_FAINT);
+		dy += (s32)(0.38f * u);
+	}
+	dy += (s32)(0.14f * u);
+	driver->draw2DRectangle(COL_LINE, core::rect<s32>(din.UpperLeftCorner.X,
+			dy, din.LowerRightCorner.X, dy + 1));
+	dy += (s32)(0.22f * u);
+	std::string desc = p.description;
+	if (desc.empty())
+		desc = "No description.";
+	auto lines = wrapText(desc, fontPx(u, 0.72f), false, din.getWidth());
+	for (const auto &ln : lines) {
+		if (dy + (s32)(0.36f * u) > din.LowerRightCorner.Y)
+			break;
+		drawString(driver, &din, ln, din.UpperLeftCorner.X, dy,
+				fontPx(u, 0.72f), false, COL_BODY, false);
+		dy += (s32)(0.36f * u);
+	}
+}
+
+void GUILuantiPlusMenu::drawButtons(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	for (const auto &b : L.buttons) {
+		const bool hover = b.rect.isPointInside(m_pointer);
+		video::ITexture *tex = nullptr;
+		if (b.primary)
+			tex = hover ? m_btn_primary_hover : m_btn_primary;
+		else
+			tex = hover ? m_btn_ghost_hover : m_btn_ghost;
+		drawNine(driver, tex, b.rect, 12, nullptr, L.u);
+		drawStringCentered(driver, nullptr, b.label, b.rect,
+				fontPx(L.u, b.small ? 0.74f : 0.86f), true,
+				b.primary ? video::SColor(255, 5, 5, 5) : COL_BTN_TEXT);
+	}
+}
+
+void GUILuantiPlusMenu::drawOverlay(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	if (m_confirm == Confirm::None && !m_new_world)
+		return;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	const v2u32 size = L.screensize;
+	driver->draw2DRectangle(video::SColor(170, 5, 5, 5),
+			core::rect<s32>(0, 0, (s32)size.X, (s32)size.Y));
+	drawNine(driver, m_card_tex, L.overlay, 20, nullptr, u);
+
+	if (m_confirm != Confirm::None) {
+		const core::rect<s32> &ov = L.overlay;
+		const s32 px = ov.UpperLeftCorner.X + (s32)(0.42f * u);
+		const s32 py = ov.UpperLeftCorner.Y + (s32)(0.32f * u);
+		std::string title = "Delete this world?";
+		std::string msg = "This removes the world from this device. This cannot be undone.";
+		if (m_confirm == Confirm::UninstallPkg) {
+			title = "Uninstall this package?";
+			msg = "The package files will be removed from this device.";
+			if (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size())
+				msg = "\"" + m_pkgs[m_sel_pkg].title +
+						"\" will be removed from this device.";
+		}
+		drawString(driver, nullptr, title, px, py, fontPx(u, 1.22f), true,
+				COL_TITLE);
+		auto lines = wrapText(msg, fontPx(u, 0.78f), false,
+				ov.getWidth() - (s32)(0.84f * u));
+		s32 y = ov.UpperLeftCorner.Y + (s32)(1.12f * u);
+		for (const auto &ln : lines) {
+			drawString(driver, nullptr, ln, px, y, fontPx(u, 0.78f), false,
+					COL_BODY);
+			y += (s32)(0.38f * u);
+		}
+	} else if (m_new_world) {
+		const core::rect<s32> &ov = L.overlay;
+		const s32 px = ov.UpperLeftCorner.X + (s32)(0.42f * u);
+		drawString(driver, nullptr, "New world", px,
+				ov.UpperLeftCorner.Y + (s32)(0.30f * u), fontPx(u, 1.22f), true,
+				COL_TITLE);
+		drawField(driver, Field::NewWorldName, "WORLD NAME", "My world", false);
+		// Game chooser
+		const core::rect<s32> &row = L.overlay_sub;
+		drawString(driver, nullptr, "GAME", px,
+				row.UpperLeftCorner.Y - (s32)(0.26f * u), fontPx(u, 0.58f), true,
+				COL_MUTED);
+		std::string gtitle = "(no game installed)";
+		if (!m_games.empty() && m_new_game_idx >= 0 &&
+				m_new_game_idx < (int)m_games.size())
+			gtitle = m_games[m_new_game_idx].title;
+		const s32 gx = px;
+		const s32 gmax = row.getWidth() - (s32)(1.50f * u);
+		const unsigned int gpx = fontPx(u, 0.84f);
+		gui::IGUIFont *gf = getFontPx(gpx, true);
+		s32 gsx = gx;
+		if (gf) {
+			const s32 tw = (s32)gf->getDimension(utf8_to_wide(gtitle).c_str()).Width;
+			if (tw > gmax)
+				gsx = gx - (tw - gmax);
+		}
+		core::rect<s32> gclip(row.UpperLeftCorner.X, row.UpperLeftCorner.Y,
+				row.UpperLeftCorner.X + gmax, row.LowerRightCorner.Y);
+		drawString(driver, &gclip, gtitle, gsx,
+				row.UpperLeftCorner.Y + (s32)(0.10f * u), gpx, true, COL_TITLE);
+	}
+}
+
+void GUILuantiPlusMenu::drawFade(video::IVideoDriver *driver, u64 now)
+{
+	const s32 W = (s32)m_layout.screensize.X;
+	const s32 H = (s32)m_layout.screensize.Y;
+	const u64 elapsed = (now >= m_fade_start_ms) ? (now - m_fade_start_ms) : 0;
+	const u64 dur = 380;
+	if (elapsed < dur) {
+		const f32 t = (f32)elapsed / (f32)dur;
+		const s32 a = (s32)(210.0f * (1.0f - t) * (1.0f - t));
+		if (a > 0)
+			driver->draw2DRectangle(video::SColor(a, 5, 5, 5),
+					core::rect<s32>(0, 0, W, H));
+	}
+}
+
+void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
+{
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	const auto &defs = sections();
+	if (m_section < 0 || m_section >= (int)defs.size())
+		return;
+	const SectionDef &def = defs[m_section];
+	const s32 cx = L.content.UpperLeftCorner.X;
+	const s32 cy = L.content.UpperLeftCorner.Y;
+	const s32 cw = L.content.getWidth();
+
+	// Heading and subtitle.
+	{
+		const unsigned int hpx = fontPx(u, 2.0f);
+		const s32 maxw = cw - (s32)(0.2f * u);
+		gui::IGUIFont *hf = getFontPx(hpx, true);
+		std::string heading = def.heading;
+		if (hf) {
+			const s32 tw = (s32)hf->getDimension(utf8_to_wide(heading).c_str()).Width;
+			if (tw > maxw) {
+				while (heading.size() > 1 &&
+						(s32)hf->getDimension(utf8_to_wide(heading).c_str()).Width > maxw)
+					heading.pop_back();
+				heading += ".";
+			}
+		}
+		drawString(driver, nullptr, heading, cx, cy + (s32)(0.02f * u),
+				hpx, true, COL_TITLE);
+		drawString(driver, nullptr, def.subtitle, cx, cy + (s32)(0.98f * u),
+				fontPx(u, 0.82f), false, COL_MUTED);
+	}
+
+	if (m_section == 0 || m_section == 4) {
+		// Info cards.
+		const s32 card_x0 = cx, card_x1 = cx + cw;
+		if (m_section == 0) {
+			core::rect<s32> c1(card_x0, cy + (s32)(1.54f * u), card_x1,
+					cy + (s32)(3.68f * u));
+			drawNine(driver, m_card_tex, c1, 20, nullptr, u);
+			s32 ty = c1.UpperLeftCorner.Y + (s32)(0.30f * u);
+			const s32 tx = c1.UpperLeftCorner.X + (s32)(0.40f * u);
+			drawString(driver, nullptr, def.card1_title, tx, ty,
+					fontPx(u, 1.02f), true, COL_TITLE);
+			ty += (s32)(0.62f * u);
+			for (const char *line : def.card1) {
+				auto lines = wrapText(line, fontPx(u, 0.78f), false,
+						c1.getWidth() - (s32)(0.9f * u));
+				for (const auto &ln : lines) {
+					drawString(driver, nullptr, ln, tx, ty,
+							fontPx(u, 0.78f), false, COL_BODY);
+					ty += (s32)(0.42f * u);
+				}
+				ty += (s32)(0.10f * u);
+			}
+			core::rect<s32> c2(card_x0, cy + (s32)(3.92f * u), card_x1,
+					cy + (s32)(6.02f * u));
+			drawNine(driver, m_card_tex, c2, 20, nullptr, u);
+			ty = c2.UpperLeftCorner.Y + (s32)(0.28f * u);
+			drawString(driver, nullptr, def.card2_title, tx, ty,
+					fontPx(u, 1.02f), true, COL_TITLE);
+			ty += (s32)(0.62f * u);
+			for (const char *line : def.card2) {
+				auto lines = wrapText(line, fontPx(u, 0.78f), false,
+						c2.getWidth() - (s32)(0.9f * u));
+				for (const auto &ln : lines) {
+					drawString(driver, nullptr, ln, tx, ty,
+							fontPx(u, 0.78f), false, COL_BODY);
+					ty += (s32)(0.42f * u);
+				}
+				ty += (s32)(0.06f * u);
+			}
+		} else {
+			core::rect<s32> c1(card_x0, cy + (s32)(1.54f * u), card_x1,
+					cy + (s32)(6.02f * u));
+			drawNine(driver, m_card_tex, c1, 20, nullptr, u);
+			s32 ty = c1.UpperLeftCorner.Y + (s32)(0.28f * u);
+			const s32 tx = c1.UpperLeftCorner.X + (s32)(0.40f * u);
+			drawString(driver, nullptr, def.card1_title, tx, ty,
+					fontPx(u, 1.02f), true, COL_TITLE);
+			ty += (s32)(0.62f * u);
+			const unsigned int cpx = fontPx(u, 0.62f);
+			for (size_t i = 0; i < sizeof(BG_CREDIT_LINES) /
+					sizeof(BG_CREDIT_LINES[0]); i++) {
+				auto lines = wrapText(BG_CREDIT_LINES[i], cpx, false,
+						c1.getWidth() - (s32)(0.9f * u));
+				for (const auto &ln : lines) {
+					drawString(driver, nullptr, ln, tx, ty, cpx, false,
+							COL_BODY, false);
+					ty += (s32)(0.30f * u);
+				}
+				ty += (s32)(0.06f * u);
+			}
+			ty += (s32)(0.12f * u);
+			drawString(driver, nullptr,
+					"All credits and license notes are in the README.",
+					tx, ty, cpx, false, COL_MUTED, false);
+		}
+		// Classic button drawn directly (it is not in the button list).
+		drawNine(driver, m_btn_ghost, L.classic, 12, nullptr, u);
+		drawStringCentered(driver, nullptr, "Open classic menu (temporary)",
+				L.classic, fontPx(u, 0.90f), true, COL_BTN_TEXT);
+	} else if (m_section == 1) {
+		drawServerList(driver, now);
+		drawField(driver, Field::Name, "NAME", "Player name", false);
+		drawField(driver, Field::Address, "ADDRESS", "server.example.org", false);
+		drawField(driver, Field::Port, "PORT", "30000", false);
+		drawField(driver, Field::Password, "PASSWORD", "optional", true);
+	} else if (m_section == 2) {
+		drawWorldList(driver, now);
+		drawField(driver, Field::Name, "NAME", "Player name", false);
+		drawField(driver, Field::Port, "HOST PORT", "30000", false);
+	} else if (m_section == 3) {
+		drawContentScreen(driver, now);
+	}
+
+	// Transient notice above the action buttons.
+	if (!m_notice.empty() && now < m_notice_until) {
+		const s32 by = cy + (s32)(6.28f * u) - (s32)(0.46f * u);
+		drawString(driver, nullptr, m_notice, cx, by, fontPx(u, 0.76f), true,
+				COL_TITLE);
+	}
 }
 
 void GUILuantiPlusMenu::drawMenu()
@@ -417,276 +2198,21 @@ void GUILuantiPlusMenu::drawMenu()
 	video::IVideoDriver *driver = Environment->getVideoDriver();
 	if (!driver)
 		return;
-	const v2u32 screensize = driver->getScreenSize();
-	if (m_layout.screensize != screensize)
-		computeLayout(screensize);
+	const v2u32 size = driver->getScreenSize();
+	if (size != m_layout.screensize || m_layout.u <= 0.0f)
+		regenerateGui(size);
 	if (!m_assets_loaded)
 		loadAssets(driver);
-	refreshBackground(driver);
 
 	const u64 now = porting::getTimeMs();
+	pollAsync(now);
+
+	driver->draw2DRectangle(video::SColor(255, 5, 5, 5),
+			core::rect<s32>(0, 0, (s32)size.X, (s32)size.Y));
 	drawBackground(driver, now);
 	drawChrome(driver, now);
 	drawContent(driver, now);
+	drawOverlay(driver, now);
+	drawButtons(driver, now);
 	drawFade(driver, now);
-}
-
-void GUILuantiPlusMenu::drawBackground(video::IVideoDriver *driver, u64 now)
-{
-	const v2u32 screensize = m_layout.screensize;
-	const core::rect<s32> full(0, 0, (s32)screensize.X, (s32)screensize.Y);
-
-	if (m_bg_tex) {
-		const core::dimension2d<u32> srcsize = m_bg_tex->getOriginalSize();
-		const float screen_ratio =
-				(float)screensize.X / (float)std::max<u32>(screensize.Y, 1);
-		const float image_ratio =
-				(float)srcsize.Width / (float)std::max<u32>(srcsize.Height, 1);
-		float crop_w, crop_h;
-		if (image_ratio > screen_ratio) {
-			crop_h = (float)srcsize.Height;
-			crop_w = crop_h * screen_ratio;
-		} else {
-			crop_w = (float)srcsize.Width;
-			crop_h = crop_w / screen_ratio;
-		}
-		// Slow zoom in and out loop, 24 s period (same as the loading screen).
-		const float t = (float)((now - m_start_ms) / 1000.0);
-		const float zoom = 1.12f + 0.12f *
-				(0.5f - 0.5f * cosf(2.0f * 3.14159265f * fmodf(t, 24.0f) / 24.0f));
-		const float half_w = crop_w / zoom * 0.5f;
-		const float half_h = crop_h / zoom * 0.5f;
-		const float cx = srcsize.Width * 0.5f;
-		const float cy = srcsize.Height * 0.5f;
-		core::rect<s32> srcrect((s32)(cx - half_w), (s32)(cy - half_h),
-				(s32)(cx + half_w), (s32)(cy + half_h));
-		draw2DImageFilterScaled(driver, m_bg_tex, full, srcrect,
-				nullptr, nullptr, true);
-	} else {
-		driver->draw2DRectangle(video::SColor(255, 5, 5, 5), full);
-	}
-
-	// Dark veil for readability, then a softer veil behind the left titles.
-	driver->draw2DRectangle(video::SColor(166, 5, 5, 5), full, &full);
-	const core::rect<s32> left(0, 0,
-			m_layout.ox + (s32)(4.3f * m_layout.u), (s32)screensize.Y);
-	driver->draw2DRectangle(video::SColor(89, 5, 5, 5), left, &full);
-}
-
-void GUILuantiPlusMenu::drawChrome(video::IVideoDriver *driver, u64 now)
-{
-	(void)now;
-	const auto &defs = sections();
-	const f32 u = m_layout.u;
-	const s32 ox = m_layout.ox, oy = m_layout.oy;
-	const core::rect<s32> clip(0, 0, (s32)m_layout.screensize.X,
-			(s32)m_layout.screensize.Y);
-
-	// Brand
-	if (m_logo_tex) {
-		const core::dimension2d<u32> ts = m_logo_tex->getOriginalSize();
-		const core::rect<s32> logo(ox + (s32)(0.36f * u), oy + (s32)(0.46f * u),
-				ox + (s32)(1.10f * u), oy + (s32)(1.20f * u));
-		driver->draw2DImage(m_logo_tex, logo,
-				core::rect<s32>(0, 0, ts.Width, ts.Height), &clip, nullptr, true);
-	}
-	drawString(driver, &clip, "LuaCraft", ox + (s32)(1.22f * u),
-			oy + (s32)(0.42f * u), fontPx(u, 1.7f), true, COL_TITLE, true);
-	drawString(driver, &clip, "ANDROID CLIENT", ox + (s32)(1.24f * u),
-			oy + (s32)(1.00f * u), fontPx(u, 0.56f), true,
-			video::SColor(255, 176, 176, 176), true);
-
-	// Independent section titles on the left, no frame.
-	const unsigned int tpx = fontPx(u, 1.28f);
-	for (size_t i = 0; i < defs.size() && i < m_layout.titles.size(); i++) {
-		const bool active = (int)i == m_section;
-		const bool hover = m_layout.titles[i].isPointInside(m_pointer);
-		const s32 ty = oy + (s32)((2.10f + (f32)i * 0.96f) * u);
-		if (active) {
-			const core::rect<s32> bar(
-					ox + (s32)(0.32f * u), ty + (s32)(0.14f * u),
-					ox + (s32)(0.375f * u), ty + (s32)(0.66f * u));
-			driver->draw2DRectangle(COL_TITLE, bar, &clip);
-		}
-		video::SColor col = active ? COL_TITLE :
-				(hover ? video::SColor(255, 208, 208, 208) : COL_INACTIVE);
-		drawString(driver, &clip, defs[i].title, ox + (s32)(0.50f * u), ty,
-				tpx, true, col, true);
-	}
-
-	// Settings button (opens the classic menu for now).
-	const bool s_hover = m_layout.settings.isPointInside(m_pointer);
-	drawNine(driver, s_hover ? m_btn_ghost_hover : m_btn_ghost,
-			m_layout.settings, 10, &clip, u);
-	drawStringCentered(driver, &clip, "Settings", m_layout.settings,
-			fontPx(u, 0.95f), true, COL_BTN_TEXT, false);
-
-	// Footer
-	drawString(driver, &clip,
-			std::string("LuaCraft 0.1  -  Luanti ") + VERSION_STRING,
-			ox + (s32)(0.46f * u), oy + (s32)(9.66f * u),
-			fontPx(u, 0.62f), false, video::SColor(255, 138, 138, 138), true);
-	const u32 bg_count = (u32)(sizeof(BG_TITLES) / sizeof(BG_TITLES[0]));
-	const u32 bg_idx = m_bg_index < bg_count ? m_bg_index : 0;
-	drawString(driver, &clip, std::string("Background: ") + BG_TITLES[bg_idx],
-			ox + (s32)(0.46f * u), oy + (s32)(10.0f * u),
-			fontPx(u, 0.56f), false, video::SColor(255, 158, 158, 158), true);
-}
-
-void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
-{
-	(void)now;
-	const auto &defs = sections();
-	const int idx = std::clamp(m_section, 0, (int)defs.size() - 1);
-	const SectionDef &def = defs[idx];
-	const f32 u = m_layout.u;
-	const s32 ox = m_layout.ox, oy = m_layout.oy;
-	const core::rect<s32> clip(0, 0, (s32)m_layout.screensize.X,
-			(s32)m_layout.screensize.Y);
-	const s32 cx = ox + (s32)(4.72f * u);
-	const s32 cy = oy + (s32)(0.42f * u);
-	const s32 cw = (s32)m_layout.screensize.X - cx - (s32)(0.45f * u);
-
-	drawString(driver, &clip, def.heading, cx, cy + (s32)(0.12f * u),
-			fontPx(u, 2.0f), true, COL_TITLE, true);
-	drawString(driver, &clip, def.subtitle, cx + (s32)(0.02f * u),
-			cy + (s32)(0.84f * u), fontPx(u, 0.84f), false, COL_MUTED, true);
-	driver->draw2DRectangle(COL_LINE,
-			core::rect<s32>(cx, cy + (s32)(1.32f * u), cx + cw,
-					cy + (s32)(1.32f * u) + std::max<s32>(1, (s32)(0.014f * u))),
-			&clip);
-
-	const s32 card_y = cy + (s32)(1.54f * u);
-	const s32 card_h = (s32)(4.50f * u);
-	const s32 gap = (s32)(0.22f * u);
-
-	auto drawCard = [&](s32 x, s32 w, const char *title,
-			const std::vector<const char *> &lines) {
-		const core::rect<s32> r(x, card_y, x + w, card_y + card_h);
-		drawNine(driver, m_card_tex, r, 16, &clip, u);
-		const s32 tx = x + (s32)(0.28f * u);
-		drawString(driver, &clip, title, tx, card_y + (s32)(0.22f * u),
-				fontPx(u, 1.12f), true, COL_TITLE, true);
-		const unsigned int bpx = fontPx(u, 0.80f);
-		const s32 maxw = w - (s32)(0.56f * u);
-		s32 ly = card_y + (s32)(0.92f * u);
-		const s32 step = (s32)(bpx * 1.55f);
-		for (const char *raw : lines) {
-			const std::string text = std::string("- ") + raw;
-			for (const std::string &ln : wrapText(text, bpx, false, maxw)) {
-				if (ly + step > card_y + card_h - (s32)(0.18f * u))
-					break;
-				drawString(driver, &clip, ln, tx, ly, bpx, false, COL_BODY, true);
-				ly += step;
-			}
-			ly += (s32)(step * 0.35f);
-		}
-	};
-
-	if (def.credits) {
-		const core::rect<s32> r(cx, card_y, cx + cw, card_y + card_h);
-		drawNine(driver, m_card_tex, r, 16, &clip, u);
-		const s32 tx = cx + (s32)(0.28f * u);
-		drawString(driver, &clip, "Background screenshots", tx,
-				card_y + (s32)(0.22f * u), fontPx(u, 1.12f), true, COL_TITLE, true);
-		const unsigned int bpx = fontPx(u, 0.74f);
-		const s32 maxw = cw - (s32)(0.56f * u);
-		s32 ly = card_y + (s32)(0.88f * u);
-		const s32 step = (s32)(bpx * 1.5f);
-		const u32 bg_count = (u32)(sizeof(BG_CREDIT_LINES) / sizeof(BG_CREDIT_LINES[0]));
-		for (u32 i = 0; i <= bg_count + 2; i++) {
-			std::string text;
-			if (i < bg_count) {
-				text = BG_CREDIT_LINES[i];
-			} else if (i == bg_count) {
-				ly += (s32)(step * 0.5f);
-				text = "Images modified: grayscale, cropped, resized.";
-			} else if (i == bg_count + 1) {
-				text = "LuaCraft is an unofficial project, not affiliated with the Luanti team.";
-			} else {
-				break;
-			}
-			if (i == bg_count + 2)
-				break;
-			for (const std::string &ln : wrapText(text, bpx, false, maxw)) {
-				if (ly + step > card_y + card_h - (s32)(0.12f * u))
-					break;
-				drawString(driver, &clip, ln, tx, ly, bpx, false, COL_BODY, true);
-				ly += step;
-			}
-		}
-	} else {
-		const s32 w1 = (s32)((cw - gap) * 0.56f);
-		const s32 w2 = cw - gap - w1;
-		drawCard(cx, w1, def.card1_title, def.card1);
-		if (def.card2_title)
-			drawCard(cx + w1 + gap, w2, def.card2_title, def.card2);
-	}
-
-	// Primary button: temporarily return to the classic Lua menu.
-	const bool hover = m_layout.classic.isPointInside(m_pointer);
-	drawNine(driver, hover ? m_btn_primary_hover : m_btn_primary,
-			m_layout.classic, 10, &clip, u);
-	drawStringCentered(driver, &clip, "Open classic menu (temporary)",
-			m_layout.classic, fontPx(u, 0.95f), true,
-			video::SColor(255, 5, 5, 5), false);
-}
-
-void GUILuantiPlusMenu::drawFade(video::IVideoDriver *driver, u64 now)
-{
-	const u64 elapsed_ms = now > m_fade_start_ms ? now - m_fade_start_ms : 0;
-	const float duration = 0.26f;
-	if (elapsed_ms >= (u64)(duration * 1000.0f))
-		return;
-	float k = 1.0f - (float)elapsed_ms / 1000.0f / duration;
-	k = std::clamp(k, 0.0f, 1.0f);
-	const int alpha = (int)(k * 255.0f + 0.5f);
-	if (alpha <= 0)
-		return;
-	const core::rect<s32> full(0, 0, (s32)m_layout.screensize.X,
-			(s32)m_layout.screensize.Y);
-	driver->draw2DRectangle(video::SColor(alpha, 5, 5, 5), full, &full);
-}
-
-bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
-{
-	if (event.EventType == EET_MOUSE_INPUT_EVENT) {
-		const auto ev = event.MouseInput.Event;
-		const v2s32 pos(event.MouseInput.X, event.MouseInput.Y);
-		if (ev == EMIE_LMOUSE_PRESSED_DOWN) {
-			for (size_t i = 0; i < m_layout.titles.size(); i++) {
-				if (m_layout.titles[i].isPointInside(pos)) {
-					switchSection((int)i);
-					return true;
-				}
-			}
-			if (m_layout.classic.isPointInside(pos) ||
-					m_layout.settings.isPointInside(pos)) {
-				closeNativeMenu();
-				return true;
-			}
-			return true;
-		}
-		if (ev == EMIE_MOUSE_MOVED || ev == EMIE_LMOUSE_LEFT_UP) {
-			return true;
-		}
-	}
-
-	if (event.EventType == EET_KEY_INPUT_EVENT && event.KeyInput.PressedDown) {
-		if (event.KeyInput.Key == KEY_ESCAPE) {
-			if (m_section != 0)
-				switchSection(0);
-			return true;
-		}
-	}
-
-	if (event.EventType == EET_GUI_EVENT) {
-		if (event.GUIEvent.EventType == gui::EGET_ELEMENT_FOCUS_LOST &&
-				isVisible()) {
-			if (!canTakeFocus(event.GUIEvent.Element))
-				return true;
-		}
-	}
-
-	return Parent != nullptr && Parent->OnEvent(event);
 }

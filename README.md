@@ -27,13 +27,35 @@ dans `libluanti.so`. Le Lua reste utilisé pour le jeu, les mods et les
 formspecs en jeu.
 
 Réglage : `luantiplus_native_menu=true` (valeur par défaut). Le menu natif
-s'affiche par-dessus le menu Lua classique, qui reste intact et accessible
-par le bouton **Open classic menu (temporary)**.
+s'affiche par-dessus le menu Lua classique. Le bouton **Settings** et le
+bouton **Open classic menu (temporary)** (écrans Home et About) rendent la
+main au menu classique.
 
-Pour valider le rendu, le prototype couvre cinq écrans : **Home**,
-**Multiplayer**, **Solo & Hosting**, **Content & Mods**, **About & Credits**.
-Leur contenu est encore descriptif (le bouton principal ouvre le menu
-classique en attendant la migration écran par écran).
+Les cinq écrans sont **fonctionnels** en C++ : **Home**, **Multiplayer**,
+**Solo & Hosting**, **Content & Mods**, **About & Credits**.
+
+Données et actions : le C++ n'écrit pas de logique Lua en double. Il appelle
+la fonction globale Lua `luacraft_call(func, argjson)` (pont
+`builtin/mainmenu/luacraft_bridge.lua`, JSON via `core.write_json` /
+`core.parse_json`), qui réutilise `serverlistmgr`, `pkgmgr`, `gamedata` et
+`core.start()`.
+
+- **Multiplayer** : liste des favoris et des serveurs publics (nom, adresse,
+  port, joueurs, favori, compatibilité), défilement tactile et molette,
+  sélection d'une ligne, champs **Name / Address / Port / Password** avec
+  clavier Android natif, boutons **Join**, **Add / Remove favorite**,
+  **Refresh** (liste actualisée toutes les 2,5 s).
+- **Solo & Hosting** : liste des mondes (`core.get_worlds()`), champs
+  **Name** et **Host port**, boutons **Play**, **Host: OFF/ON**, **New world**
+  (nom + choix du jeu avec `<` `>`), **Delete** (confirmation).
+- **Content & Mods** : onglets **Games / Mods / Texture packs**, liste et
+  panneau de détails (titre, auteur, description, état), boutons **Enable /
+  Disable**, **Move up / Move down** (packs de textures), **Uninstall**
+  (confirmation), **Browse ContentDB** (ouvre le navigateur ContentDB
+  classique pour l'installation).
+- **About & Credits** : crédits des captures Wikimedia Commons.
+- Dialogues encore classiques : navigateur ContentDB et installation de
+  paquets, réglages, renommage, configuration de monde avancée.
 
 - Style monochrome : noir, blanc, gris (`#050505`, `#FFFFFF`, `#9A9A9A`,
   `#B8B8B8`, `#1E1E1E`), bouton principal blanc `#F2F2F2` à texte noir.
@@ -200,11 +222,13 @@ Captures incluses dans le dépôt :
 ## APK et état du projet
 
 Un APK de débogage **arm64-v8a** est disponible :
-`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (35,9 Mo, 35 870 838 octets).
-Il contient le menu natif, le menu pause et l'écran de chargement en C++.
+`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (33,9 Mo, 33 927 737 octets).
+Il contient le menu natif fonctionnel (pont LuaCraft inclus), le menu pause
+et l'écran de chargement en C++.
 
+- Lien de téléchargement (temporaire) : <https://gofile.io/d/EjnMzOy0>
 - Empreinte SHA-256 :
-  `fb03db2a7a78d6e0053537f4de9e4cc5c3310edbbc5aa6cb084c8edc591f5c79`
+  `63342bb68fd9e9e391579d945a5ac06edd90f36318f766d97da998f45e32ecc9`
 - Signé avec le certificat de débogage Android (schémas v1 et v2, vérifiés
   avec `apksigner`). Android demandera d'autoriser l'installation depuis une
   source inconnue.
@@ -222,7 +246,13 @@ Vérifications effectuées :
   `lib/arm64-v8a/libluanti.so` (symboles `GUILuantiPlusMenu` présents),
   `assets/assets.zip` avec les six `lp_shot_1..6.jpg`, les textures `lp_*`
   et le menu Lua à jour.
-- Syntaxe Lua vérifiée avec `luac` sur les fichiers modifiés.
+- Syntaxe Lua vérifiée avec `luac` sur `luacraft_bridge.lua` et `init.lua`.
+- Pont Lua testé avec des mocks (Lua 5.1.5) : `online_list`, `online_favorite`,
+  `local_list`, `local_create`, `local_delete`, `local_play`, `online_join`,
+  `content_list` pour games/mods/txps renvoient le JSON attendu et mettent à
+  jour `gamedata` / `core.start()`.
+- Le menu principal Lua complet (avec le pont) se charge dans le simulateur
+  de menupath (`/tmp/runsim.sh`, formspec de 6738 octets, sans erreur).
 - Maquette `tools/ui-preview/` ouverte dans un navigateur : captures 1440 px
   des 5 sections du menu natif, du fondu, du menu pause, de l'écran de
   chargement et du mode jeu, aucune erreur JavaScript ni image cassée.
@@ -230,10 +260,13 @@ Vérifications effectuées :
 **Pas encore vérifié :**
 
 - L'APK n'a pas été installé ni lancé sur un appareil ou un émulateur Android.
-- Le menu natif, le menu pause et l'écran de chargement n'ont pas été
-  exécutés dans le vrai moteur Luanti sur Android (seule la maquette HTML
-  l'a été). Le rendu réel, le fondu, le zoom et les clics tactiles restent à
-  valider sur téléphone.
+- Les écrans fonctionnels (listes, champs texte, actions, dialogues) et le pont
+  `luacraft_call` n'ont pas été exécutés dans le vrai moteur sur Android : ni
+  compilation, ni test Lua mocké ne remplacent un essai sur téléphone. Le
+  rendu, le défilement tactile, le clavier Android et les appels réels
+  (serveurs, mondes, paquets) restent à valider sur téléphone.
+- La maquette HTML montre l'ancienne version statique à 5 sections ; elle
+  n'est pas encore mise à jour pour les nouveaux écrans dynamiques.
 
 ## Attribution Garud Client
 
@@ -261,8 +294,10 @@ de release signée, voir `doc/android.md` (section Build).
 
 | Fichier | Rôle |
 | --- | --- |
-| `src/gui/guiLuantiPlusMenu.h`, `.cpp` | Menu principal natif C++ (prototype 5 sections, fond, fondu) |
-| `src/gui/guiEngine.h`, `.cpp` | Affichage du menu natif par-dessus le menu Lua |
+| `src/gui/guiLuantiPlusMenu.h`, `.cpp` | Menu principal natif C++ fonctionnel (5 écrans, listes, champs, actions, dialogues) |
+| `src/gui/guiEngine.h`, `.cpp` | Affichage du menu natif, pont `luacraftCall`, entrée texte Android |
+| `src/script/cpp_api/s_mainmenu.h`, `.cpp` | `ScriptApiMainMenu::luacraftCall()` (appel Lua `luacraft_call`) |
+| `builtin/mainmenu/luacraft_bridge.lua` | Pont JSON C++ vers les données et actions Lua du menu |
 | `src/gui/CMakeLists.txt` | Compilation de `guiLuantiPlusMenu.cpp` |
 | `src/client/renderingengine.h`, `.cpp` | Écran de chargement natif (zoom, marque, étape, crédit) |
 | `src/client/game_formspec.cpp` | Menu pause monochrome natif |

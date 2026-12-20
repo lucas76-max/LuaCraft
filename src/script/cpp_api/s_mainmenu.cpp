@@ -99,3 +99,36 @@ void ScriptApiMainMenu::beforeClose()
 
 	lua_pop(L, 1); // Pop error handler
 }
+
+std::string ScriptApiMainMenu::luacraftCall(const std::string &func, const std::string &arg)
+{
+	SCRIPTAPI_PRECHECKHEADER
+
+	int error_handler = PUSH_ERROR_HANDLER(L);
+
+	lua_getglobal(L, "luacraft_call");
+	if (!lua_isfunction(L, -1)) {
+		lua_pop(L, 2); // Pop value, error handler
+		return "";
+	}
+	lua_pushlstring(L, func.data(), func.size());
+	lua_pushlstring(L, arg.data(), arg.size());
+
+	std::string result;
+	if (lua_pcall(L, 2, 1, error_handler) == 0) {
+		if (lua_isstring(L, -1)) {
+			size_t len = 0;
+			const char *str = lua_tolstring(L, -1, &len);
+			if (str)
+				result.assign(str, len);
+		}
+	} else {
+		size_t len = 0;
+		const char *err = lua_tolstring(L, -1, &len);
+		if (err)
+			errorstream << "LuaCraft bridge error in '" << func << "': "
+					<< std::string(err, len) << std::endl;
+	}
+	lua_pop(L, 2); // Pop result, error handler
+	return result;
+}
