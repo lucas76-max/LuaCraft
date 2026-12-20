@@ -168,7 +168,7 @@ bool ButtonLayout::isButtonRequired(touch_gui_button_id id)
 s32 ButtonLayout::getButtonSize(v2u32 screensize)
 {
 	return std::min(screensize.Y / 4.5f,
-			RenderingEngine::getDisplayDensity() * 65.0f *
+			RenderingEngine::getDisplayDensity() * 61.0f *
 					g_settings->getFloat("hud_scaling"));
 }
 

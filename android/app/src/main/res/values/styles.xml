@@ -8,8 +8,11 @@
 		<item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
 	</style>
 
-	<style name="CustomProgressBar" parent="Widget.AppCompat.ProgressBar.Horizontal">
-		<item name="android:indeterminateOnly">false</item>
+	<!-- LuaCraft: white rotating spinner under the logo (no loading bar). -->
+	<style name="LuaCraftSpinner" parent="Widget.AppCompat.ProgressBar">
+		<item name="android:indeterminate">true</item>
+		<item name="android:indeterminateTint">#FFFFFF</item>
+		<item name="android:indeterminateTintMode">src_in</item>
 	</style>
 
 </resources>

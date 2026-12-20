@@ -40,10 +40,12 @@ la fonction globale Lua `luacraft_call(func, argjson)` (pont
 `core.parse_json`), qui réutilise `serverlistmgr`, `pkgmgr`, `gamedata` et
 `core.start()`.
 
-- **Multiplayer** : liste des favoris et des serveurs publics (nom, adresse,
-  port, joueurs, favori, compatibilité), défilement tactile et molette,
-  sélection d'une ligne, champs **Name / Address / Port / Password** avec
-  clavier Android natif, boutons **Join**, **Add / Remove favorite**,
+- **Multiplayer** : liste plus haute (5 lignes visibles), triée par nombre de
+  joueurs décroissant, nombre de joueurs affiché à droite de chaque serveur,
+  panneau de description du serveur sélectionné sous la liste, favoris et
+  serveurs publics, défilement tactile et molette, lignes correctement
+  coupées au bord de la liste, champs **Name / Address / Port / Password**
+  avec clavier Android natif, boutons **Join**, **Add / Remove favorite**,
   **Refresh** (liste actualisée toutes les 2,5 s).
 - **Solo & Hosting** : liste des mondes (`core.get_worlds()`), champs
   **Name** et **Host port**, boutons **Play**, **Host: OFF/ON**, **New world**
@@ -53,29 +55,36 @@ la fonction globale Lua `luacraft_call(func, argjson)` (pont
   Disable**, **Move up / Move down** (packs de textures), **Uninstall**
   (confirmation), **Browse ContentDB** (ouvre le navigateur ContentDB
   classique pour l'installation).
-- **About & Credits** : crédits des captures Wikimedia Commons.
-- Dialogues encore classiques : navigateur ContentDB et installation de
-  paquets, réglages, renommage, configuration de monde avancée.
+- **About & Credits** : crédits des captures Wikimedia Commons (deux
+  colonnes).
+- **Réglages et ContentDB** : mêmes cadre et style que le menu natif
+  (`lp_theme.dialog_body` : capture de fond en couleur, voile sombre, boutons
+  et champs monochromes, pages de réglages en boutons blancs/gris,
+  catégories ContentDB et cartes de paquets arrondies).
+- Dialogues encore classiques : renommage, configuration de monde avancée,
+  installation de paquets.
 
-- Style monochrome : noir, blanc, gris (`#050505`, `#FFFFFF`, `#9A9A9A`,
-  `#B8B8B8`, `#1E1E1E`), bouton principal blanc `#F2F2F2` à texte noir.
-- Fond : capture d'écran Luanti / Minetest en niveaux de gris, en zoom lent
-  (24 s, échelle 1,12 à 1,24) en boucle, avec deux voiles sombres.
+- Style monochrome pour l'interface : noir, blanc, gris (`#050505`, `#FFFFFF`,
+  `#9A9A9A`, `#B8B8B8`, `#1E1E1E`), bouton principal blanc `#F2F2F2` à texte
+  noir.
+- Fond : **12 captures de jeu en couleur** (Wikimedia Commons), en zoom lent
+  (24 s, échelle 1,12 à 1,24) en boucle, voile léger. L'image change à chaque
+  changement de section et toutes les 20 s, jamais deux fois de suite la même.
+- Textes agrandis d'environ 15 % par rapport à la version précédente, champs
+  texte et lignes de liste compris.
 - Titres des sections poussés à gauche, chacun indépendant, sans grand
-  rectangle de fond ; barre blanche sur le titre actif ; contenu à droite
-  (titre, sous-titre, règle, une ou deux cartes).
-- Clic sur un titre : changement de section avec fondu au noir (0,26 s).
+  rectangle de fond ; barre blanche sur le titre actif ; contenu à droite.
+- Changement de section instantané (plus de clignotement sombre sur tout
+  l'écran) ; seul l'ouverture du menu a un léger fondu.
 - Boutons **Settings** et **Open classic menu (temporary)** en bas à gauche.
-- Pied de page : version et titre de l'image de fond ; l'écran About liste
-  les six crédits complets.
 - Échap revient à Home.
 
 #### Crédits des captures de fond
 
-Les six images `textures/base/pack/lp_shot_1..6.jpg` viennent de Wikimedia
-Commons. Elles ont été converties en niveaux de gris, recadrées et
-redimensionnées à 1600 px de large (licences CC BY-SA 3.0 et 4.0 : les
-versions modifiées restent sous la même licence).
+Les douze images `textures/base/pack/lp_shot_1..12.jpg` viennent de Wikimedia
+Commons. Elles gardent leurs couleurs d'origine et sont redimensionnées à
+1600 px de large sans recadrage (licences CC BY-SA 3.0 et 4.0 : les versions
+modifiées restent sous la même licence).
 
 | Fichier | Œuvre | Auteur | Licence | Source |
 | --- | --- | --- | --- | --- |
@@ -85,6 +94,12 @@ versions modifiées restent sous la même licence).
 | `lp_shot_4.jpg` | Minetest 5.2.0, capture 4 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot4.png> |
 | `lp_shot_5.jpg` | Minetest 0.5.5, jeu Exile | Dokimi, Mantar et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest0.5.5%E2%80%93Game-Exile,A_shelter.jpeg> |
 | `lp_shot_6.jpg` | Minetest 5.2.0, capture 2 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot2.png> |
+| `lp_shot_7.jpg` | Minetest 5.2.0, capture 3 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot3.png> |
+| `lp_shot_8.jpg` | Minetest screenshot | Perttu "celeron55" Ahola, Vanessa Ezekowitz et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot.png> |
+| `lp_shot_9.jpg` | Minetest screenshot 2 | Kotolegokot | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot_2.png> |
+| `lp_shot_10.jpg` | Minetest screenshot Sans titre2 | cisoun | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot_Sans_titre2.jpg> |
+| `lp_shot_11.jpg` | Nodecore (Minetest), capture | Aaron Suen (mod Nodecore), capture PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Nodecore_(Minetest)_Screenshot_20230121_125928.png> |
+| `lp_shot_12.jpg` | Development test Minetest 5.6.1 | Minetest Team, capture PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Development_test_Minetest_5.6.1_Screenshot_20230103_181657.png> |
 
 Les mêmes crédits sont affichés dans l'interface : écran About & Credits,
 écran de chargement (bas gauche) et pied du menu (titre de l'image).
@@ -94,16 +109,22 @@ Les mêmes crédits sont affichés dans l'interface : écran About & Credits,
 `RenderingEngine::draw_load_screen` (`src/client/renderingengine.cpp`) est
 réécrit :
 
-- image de fond du menu (`lp_shot_N.jpg`, choisie par `lp_bg_index`) en zoom
-  lent puis dézoom lent en boucle (24 s), voile sombre et dégradés en haut
-  et en bas ;
+- image de fond en couleur choisie au hasard parmi les 12 `lp_shot_N.jpg`,
+  changée toutes les 6 s pendant le chargement (jamais deux fois de suite la
+  même), zoom lent puis dézoom lent en boucle (24 s), voile léger et dégradés
+  en haut et en bas ;
 - logo LuaCraft, nom « LuaCraft » et sous-titre « ANDROID CLIENT » en haut à
   gauche ;
 - étape en cours en bas à droite, par exemple « Media - 56% » ;
 - source de l'image en bas à gauche (auteur, licence, Wikimedia Commons) ;
 - barre de progression blanche pleine largeur sur le bord inférieur, avec un
-  repère à la position courante ; la valeur avance en douceur ;
-- fondu depuis le noir à l'ouverture de l'écran.
+  repère à la position courante ; la valeur ne recule jamais et la barre
+  atteint 100 % avant la fin du chargement (les étapes réelles sont
+  multipliées par 1,15 + 10) ;
+- plus de fondu depuis le noir ni de clignotement : l'ancien code relançait
+  un fondu noir à chaque appel avec `dtime = 0` (chargement des textures,
+  shaders, nœuds), ce qui produisait des flashs noirs pendant le chargement ;
+  une même session de chargement est maintenant détectée par le temps réel.
 
 Les tailles de texte sont divisées par la densité d'affichage et `gui_scaling`
 avant d'appeler le moteur de polices : les textes gardent la taille prévue
@@ -179,7 +200,9 @@ Les formules de position et de taille des boutons reprennent
 - Nom affiché : **LuaCraft** (toutes les langues).
 - Identifiant d'application : `org.luantiplus.client`.
 - Icône de lanceur LuaCraft (`android/app/src/main/res/mipmap-*/ic_launcher.png`).
-- Écran de démarrage sombre avec le logo (`drawable/background.png`, `bg.xml`).
+- Écran de démarrage sombre avec le logo et le nom (`drawable/background.png`,
+  `bg.xml`) et un **spinner blanc qui tourne** sous le logo (plus de barre de
+  chargement horizontale), voir `activity_main.xml` et `styles.xml`.
 - Les autorités FileProvider utilisent `${applicationId}`.
 - **Mise à jour** : l'application réextrait ses fichiers Lua, textures et
   traductions après chaque mise à jour de l'APK (comparaison de la date de
@@ -222,13 +245,13 @@ Captures incluses dans le dépôt :
 ## APK et état du projet
 
 Un APK de débogage **arm64-v8a** est disponible :
-`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (33,9 Mo, 33 927 737 octets).
+`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (35,9 Mo, 35 878 450 octets).
 Il contient le menu natif fonctionnel (pont LuaCraft inclus), le menu pause
 et l'écran de chargement en C++.
 
-- Lien de téléchargement (temporaire) : <https://gofile.io/d/EjnMzOy0>
+- Lien de téléchargement (temporaire) : <https://gofile.io/d/05jkaNWx>
 - Empreinte SHA-256 :
-  `63342bb68fd9e9e391579d945a5ac06edd90f36318f766d97da998f45e32ecc9`
+  `2b0a7eebc70ee9efbeba91c97f3cf5e54b7d6a1be7ad025a88675789c4153dd5`
 - Signé avec le certificat de débogage Android (schémas v1 et v2, vérifiés
   avec `apksigner`). Android demandera d'autoriser l'installation depuis une
   source inconnue.
@@ -267,6 +290,9 @@ Vérifications effectuées :
   (serveurs, mondes, paquets) restent à valider sur téléphone.
 - La maquette HTML montre l'ancienne version statique à 5 sections ; elle
   n'est pas encore mise à jour pour les nouveaux écrans dynamiques.
+- Les correctifs de cette version (12 fonds couleur, rotation, spinner de
+  démarrage, style des réglages et de ContentDB, taille des textes, liste des
+  serveurs, taille des boutons tactiles) n'ont pas été vus sur téléphone.
 
 ## Attribution Garud Client
 

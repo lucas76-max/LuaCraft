@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <cmath>
 #include <cstdio>
@@ -36,6 +37,8 @@ namespace {
 const char *const BG_FILES[] = {
 	"lp_shot_1.jpg", "lp_shot_2.jpg", "lp_shot_3.jpg",
 	"lp_shot_4.jpg", "lp_shot_5.jpg", "lp_shot_6.jpg",
+	"lp_shot_7.jpg", "lp_shot_8.jpg", "lp_shot_9.jpg",
+	"lp_shot_10.jpg", "lp_shot_11.jpg", "lp_shot_12.jpg",
 };
 
 // One line per background image: title, author, license, source.
@@ -46,6 +49,12 @@ const char *const BG_CREDIT_LINES[] = {
 	"Minetest 5.2.0, screenshot 4 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
 	"Minetest 0.5.5, Exile game - Dokimi, Mantar et al. - CC BY-SA 3.0 - Wikimedia Commons",
 	"Minetest 5.2.0, screenshot 2 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
+	"Minetest 5.2.0, screenshot 3 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
+	"Minetest screenshot - Perttu Ahola, Vanessa Ezekowitz et al. - CC BY-SA 3.0 - Wikimedia Commons",
+	"Minetest screenshot 2 - Kotolegokot - CC BY-SA 3.0 - Wikimedia Commons",
+	"Minetest screenshot Sans titre2 - cisoun - CC BY-SA 4.0 - Wikimedia Commons",
+	"Nodecore (Minetest) - Aaron Suen; screenshot PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
+	"Development test Minetest 5.6.1 - Minetest Team; screenshot PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
 };
 
 const video::SColor COL_TITLE(255, 255, 255, 255);
@@ -60,7 +69,7 @@ const video::SColor COL_ROW_LINE(255, 34, 34, 34);
 
 unsigned int fontPx(f32 u, f32 mult)
 {
-	return (unsigned int)std::max(9.0f, u * 0.30f * mult);
+	return (unsigned int)std::max(9.0f, u * 0.345f * mult);
 }
 
 // The font engine multiplies the requested size by the display density and
@@ -439,19 +448,19 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	const auto &defs = sections();
 	m_layout.titles.clear();
 	const unsigned int tpx = fontPx(u, 1.28f);
-	const s32 max_tw = (s32)(4.20f * u) - (s32)(0.50f * u);
+	const s32 max_tw = (s32)(4.20f * u) - (s32)(0.62f * u);
 	for (size_t i = 0; i < defs.size(); i++) {
 		const s32 tw = std::min((s32)textWidth(defs[i].title, tpx, true), max_tw);
 		const s32 x = m_layout.ox + (s32)(0.30f * u);
-		const s32 y = m_layout.oy + (s32)((2.10f + (f32)i * 0.96f) * u);
+		const s32 y = m_layout.oy + (s32)((2.02f + (f32)i * 1.00f) * u);
 		m_layout.titles.emplace_back(x, y - (s32)(0.10f * u),
-				x + tw + (s32)(0.52f * u), y + (s32)(0.60f * u));
+				x + tw + (s32)(0.52f * u), y + (s32)(0.64f * u));
 	}
 
 	m_layout.settings = core::rect<s32>(
 			m_layout.ox + (s32)(0.44f * u),
 			m_layout.oy + (s32)(8.78f * u),
-			m_layout.ox + (s32)(2.74f * u),
+			m_layout.ox + (s32)(2.90f * u),
 			m_layout.oy + (s32)(9.44f * u));
 
 	const s32 cx = m_layout.ox + (s32)(4.72f * u);
@@ -460,12 +469,12 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 			(s32)W - (s32)(0.45f * u), cy + (s32)(8.4f * u));
 	const s32 cw = m_layout.content.getWidth();
 
-	const unsigned int bpx = fontPx(u, 0.95f);
+	const unsigned int bpx = fontPx(u, 0.96f);
 	s32 bw = (s32)textWidth("Open classic menu (temporary)", bpx, true) +
 			(s32)(0.9f * u);
 	bw = std::max<s32>(bw, (s32)(3.2f * u));
-	m_layout.classic = core::rect<s32>(cx, cy + (s32)(6.30f * u),
-			cx + bw, cy + (s32)(7.02f * u));
+	m_layout.classic = core::rect<s32>(cx, cy + (s32)(6.46f * u),
+			cx + bw, cy + (s32)(7.18f * u));
 
 	m_layout.buttons.clear();
 	for (auto &r : m_layout.field_label)
@@ -476,20 +485,21 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	m_layout.details = core::rect<s32>(0, 0, 0, 0);
 	m_layout.overlay = core::rect<s32>(0, 0, 0, 0);
 	m_layout.overlay_sub = core::rect<s32>(0, 0, 0, 0);
-	m_row_h = (f32)std::max<s32>((s32)(0.80f * u), 36);
+	m_layout.notice_y = 0;
+	m_row_h = (f32)std::max<s32>((s32)(0.78f * u), 36);
 
 	const s32 gap = (s32)(0.22f * u);
 
 	if (m_confirm != Confirm::None) {
 		// Confirmation overlay (delete world / uninstall package).
-		const s32 ow = (s32)(6.8f * u), oh = (s32)(2.55f * u);
+		const s32 ow = (s32)(7.0f * u), oh = (s32)(2.65f * u);
 		m_layout.overlay = core::rect<s32>((s32)((W - ow) / 2),
 				(s32)((H - oh) / 2), (s32)((W + ow) / 2), (s32)((H + oh) / 2));
-		const s32 bh = (s32)(0.72f * u);
+		const s32 bh = (s32)(0.70f * u);
 		const s32 by = m_layout.overlay.LowerRightCorner.Y - bh - (s32)(0.34f * u);
 		const std::string confirm_label =
 				(m_confirm == Confirm::DeleteWorld) ? "Delete" : "Uninstall";
-		const unsigned int fpx = fontPx(u, 0.86f);
+		const unsigned int fpx = fontPx(u, 0.90f);
 		const s32 w_confirm = std::max<s32>((s32)(2.0f * u),
 				(s32)textWidth(confirm_label, fpx, true) + (s32)(0.95f * u));
 		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
@@ -510,23 +520,22 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		m_layout.buttons.push_back(b);
 	} else if (m_new_world) {
 		// New world overlay.
-		const s32 ow = (s32)(7.4f * u), oh = (s32)(3.9f * u);
+		const s32 ow = (s32)(7.6f * u), oh = (s32)(4.0f * u);
 		m_layout.overlay = core::rect<s32>((s32)((W - ow) / 2),
 				(s32)((H - oh) / 2), (s32)((W + ow) / 2), (s32)((H + oh) / 2));
 		const core::rect<s32> &ov = m_layout.overlay;
 		const s32 pad = (s32)(0.42f * u);
 		core::rect<s32> fb(ov.UpperLeftCorner.X + pad,
-				ov.UpperLeftCorner.Y + (s32)(1.30f * u),
+				ov.UpperLeftCorner.Y + (s32)(1.32f * u),
 				ov.LowerRightCorner.X - pad,
-				ov.UpperLeftCorner.Y + (s32)(1.96f * u));
+				ov.UpperLeftCorner.Y + (s32)(1.98f * u));
 		m_layout.field_box[(int)Field::NewWorldName] = fb;
 		m_layout.field_label[(int)Field::NewWorldName] =
 				core::rect<s32>(fb.UpperLeftCorner.X,
-						ov.UpperLeftCorner.Y + (s32)(0.98f * u),
+						ov.UpperLeftCorner.Y + (s32)(1.00f * u),
 						fb.UpperLeftCorner.X + (s32)(2.4f * u),
-						ov.UpperLeftCorner.Y + (s32)(1.26f * u));
-		// Game chooser row
-		const s32 gy = ov.UpperLeftCorner.Y + (s32)(2.42f * u);
+						ov.UpperLeftCorner.Y + (s32)(1.28f * u));
+		const s32 gy = ov.UpperLeftCorner.Y + (s32)(2.48f * u);
 		m_layout.overlay_sub = core::rect<s32>(ov.UpperLeftCorner.X + pad, gy,
 				ov.LowerRightCorner.X - pad, gy + (s32)(0.62f * u));
 		const s32 sq = (s32)(0.62f * u);
@@ -542,10 +551,9 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		b.label = "<";
 		b.rect = core::rect<s32>(bx, gy, bx + sq, gy + sq);
 		m_layout.buttons.push_back(b);
-		// Bottom buttons
-		const s32 bh = (s32)(0.72f * u);
+		const s32 bh = (s32)(0.70f * u);
 		const s32 by = ov.LowerRightCorner.Y - bh - (s32)(0.34f * u);
-		const unsigned int fpx = fontPx(u, 0.86f);
+		const unsigned int fpx = fontPx(u, 0.90f);
 		const s32 w_create = std::max<s32>((s32)(2.0f * u),
 				(s32)textWidth("Create", fpx, true) + (s32)(0.95f * u));
 		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
@@ -564,12 +572,14 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
 		m_layout.buttons.push_back(b);
 	} else if (m_section == 1) {
-		// Multiplayer: server list, 4 fields, 3 buttons.
-		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.54f * u), cx + cw,
-				cy + (s32)(5.02f * u));
-		const f32 gy = cy + (f32)(5.44f * u);
-		const f32 tight = cy + (f32)(5.16f * u);
-		const f32 fh = 0.64f * u;
+		// Multiplayer: tall server list, description panel, fields, buttons.
+		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.28f * u), cx + cw,
+				cy + (s32)(5.62f * u));
+		m_layout.details = core::rect<s32>(cx, cy + (s32)(5.68f * u), cx + cw,
+				cy + (s32)(6.54f * u));
+		const f32 gy = cy + (f32)(6.88f * u);
+		const f32 tight = cy + (f32)(6.60f * u);
+		const f32 fh = 0.56f * u;
 		const s32 avail = cw - 3 * gap;
 		const f32 fr[4] = {0.24f, 0.34f, 0.15f, 0.27f};
 		const Field fs[4] = {Field::Name, Field::Address, Field::Port, Field::Password};
@@ -582,8 +592,9 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 					(s32)fx + fw, (s32)(gy + fh));
 			fx += fw + gap;
 		}
-		const s32 by = cy + (s32)(6.28f * u);
-		const s32 bh = (s32)(0.72f * u);
+		const s32 by = cy + (s32)(7.56f * u);
+		const s32 bh = (s32)(0.70f * u);
+		m_layout.notice_y = by - (s32)(0.40f * u);
 		s32 bx = cx;
 		addButton("join", "Join", true, false, bx, by, bh, &bx);
 		const bool is_fav = (m_sel_server >= 0 &&
@@ -593,12 +604,12 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 				false, bx, by, bh, &bx);
 		addButton("refresh", "Refresh", false, false, bx, by, bh, &bx);
 	} else if (m_section == 2) {
-		// Solo & Hosting: world list, 2 fields, 4 buttons.
-		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.54f * u), cx + cw,
-				cy + (s32)(5.02f * u));
-		const f32 gy = cy + (f32)(5.44f * u);
-		const f32 tight = cy + (f32)(5.16f * u);
-		const f32 fh = 0.64f * u;
+		// Solo & Hosting: tall world list, fields, buttons.
+		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.28f * u), cx + cw,
+				cy + (s32)(6.52f * u));
+		const f32 gy = cy + (f32)(6.96f * u);
+		const f32 tight = cy + (f32)(6.68f * u);
+		const f32 fh = 0.56f * u;
 		const s32 avail = cw - gap;
 		const f32 fr[2] = {0.62f, 0.38f};
 		const Field fs[2] = {Field::Name, Field::Port};
@@ -611,8 +622,9 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 					(s32)fx + fw, (s32)(gy + fh));
 			fx += fw + gap;
 		}
-		const s32 by = cy + (s32)(6.28f * u);
-		const s32 bh = (s32)(0.72f * u);
+		const s32 by = cy + (s32)(7.64f * u);
+		const s32 bh = (s32)(0.70f * u);
+		m_layout.notice_y = by - (s32)(0.40f * u);
 		s32 bx = cx;
 		addButton("play", "Play", true, false, bx, by, bh, &bx);
 		addButton("host", m_host ? "Host: ON" : "Host: OFF", false, false,
@@ -621,21 +633,22 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		addButton("delete", "Delete", false, false, bx, by, bh, &bx);
 	} else if (m_section == 3) {
 		// Content & Mods: sub-tabs, list + details, action buttons.
-		const s32 py = cy + (s32)(1.50f * u);
-		const s32 ph = (s32)(0.50f * u);
+		const s32 py = cy + (s32)(1.22f * u);
+		const s32 ph = (s32)(0.46f * u);
 		s32 bx = cx;
 		addButton("sub_games", "Games", m_pkg_kind == 0, true, bx, py, ph, &bx);
 		addButton("sub_mods", "Mods", m_pkg_kind == 1, true, bx, py, ph, &bx);
 		addButton("sub_txps", "Texture packs", m_pkg_kind == 2, true, bx, py, ph, &bx);
 
-		const s32 top = cy + (s32)(2.12f * u);
-		const s32 bot = cy + (s32)(6.06f * u);
+		const s32 top = cy + (s32)(1.80f * u);
+		const s32 bot = cy + (s32)(6.74f * u);
 		const s32 left_w = (s32)((cw - gap) * 0.56f);
 		m_layout.list = core::rect<s32>(cx, top, cx + left_w, bot);
 		m_layout.details = core::rect<s32>(cx + left_w + gap, top, cx + cw, bot);
 
-		const s32 by = cy + (s32)(6.26f * u);
-		const s32 bh = (s32)(0.72f * u);
+		const s32 by = cy + (s32)(6.88f * u);
+		const s32 bh = (s32)(0.70f * u);
+		m_layout.notice_y = by - (s32)(0.40f * u);
 		bx = cx;
 		const PkgEntry *sel = (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size()) ?
 				&m_pkgs[m_sel_pkg] : nullptr;
@@ -680,14 +693,32 @@ void GUILuantiPlusMenu::loadAssets(video::IVideoDriver *driver)
 
 void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 {
+	const u64 now = porting::getTimeMs();
 	const u32 count = (u32)(sizeof(BG_FILES) / sizeof(BG_FILES[0]));
-	u32 idx = g_settings->getU16("lp_bg_index");
-	if (idx >= count)
-		idx = 0;
-	if (idx != m_bg_index || m_bg_name != BG_FILES[idx] || !m_bg_tex) {
+	if (m_bg_first) {
+		m_bg_first = false;
+		u64 seed = now ^ (u64)(uintptr_t)this;
+		seed = seed * 2654435761ull + 1ull;
+		m_bg_index = (u32)((seed >> 9) % count);
+		m_bg_last_switch_ms = now;
+		m_bg_tex = nullptr;
+	}
+	if (m_bg_change_pending || now - m_bg_last_switch_ms > 20000) {
+		u32 idx = m_bg_index;
+		if (count > 1) {
+			u64 seed = now ^ (now >> 7) ^ ((u64)(uintptr_t)this << 3);
+			seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+			idx = (m_bg_index + 1 + (u32)((seed >> 33) % (count - 1))) % count;
+		}
 		m_bg_index = idx;
-		m_bg_name = BG_FILES[idx];
-		m_bg_tex = packTexture(driver, BG_FILES[idx]);
+		m_bg_change_pending = false;
+		m_bg_last_switch_ms = now;
+		m_bg_tex = nullptr;
+		m_bg_name.clear();
+	}
+	if (!m_bg_tex || m_bg_name != BG_FILES[m_bg_index]) {
+		m_bg_name = BG_FILES[m_bg_index];
+		m_bg_tex = packTexture(driver, m_bg_name.c_str());
 	}
 }
 
@@ -911,7 +942,7 @@ void GUILuantiPlusMenu::switchSection(int section)
 	m_confirm = Confirm::None;
 	m_new_world = false;
 	m_section = section;
-	m_fade_start_ms = porting::getTimeMs();
+	m_bg_change_pending = true;
 	m_scroll_px = 0.0f;
 	m_notice.clear();
 	m_drag_active = false;
@@ -1472,7 +1503,7 @@ void GUILuantiPlusMenu::drawBackground(video::IVideoDriver *driver, u64 now)
 		}
 	}
 	// Dark veil so white text stays readable on every screenshot.
-	driver->draw2DRectangle(video::SColor(110, 5, 5, 5),
+	driver->draw2DRectangle(video::SColor(62, 5, 5, 5),
 			core::rect<s32>(0, 0, W, H));
 	// Left column gradient behind the section titles.
 	const s32 left_w = (s32)(4.55f * m_layout.u);
@@ -1580,7 +1611,7 @@ void GUILuantiPlusMenu::drawField(video::IVideoDriver *driver, Field field,
 		return;
 	const core::rect<s32> &lr = L.field_label[idx];
 	drawString(driver, nullptr, label, lr.UpperLeftCorner.X,
-			lr.UpperLeftCorner.Y, fontPx(L.u, 0.58f), true, COL_MUTED);
+			lr.UpperLeftCorner.Y, fontPx(L.u, 0.64f), true, COL_MUTED);
 
 	const bool editing = (m_edit_field == field);
 	drawNine(driver, m_field_tex, r, 14, nullptr, L.u);
@@ -1602,7 +1633,7 @@ void GUILuantiPlusMenu::drawField(video::IVideoDriver *driver, Field field,
 	if (editing)
 		shown += "|";
 	const s32 tx = r.UpperLeftCorner.X + (s32)(0.18f * L.u);
-	const unsigned int px = fontPx(L.u, 0.80f);
+	const unsigned int px = fontPx(L.u, 0.86f);
 	const unsigned int th = textHeight("Ag", px, false);
 	const s32 ty = r.UpperLeftCorner.Y +
 			(r.getHeight() - (s32)th) / 2 - (s32)(0.02f * L.u);
@@ -1639,17 +1670,17 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 		const std::string msg = m_online_pending ?
 				"Loading servers..." :
 				"No servers loaded. Tap Refresh to fetch the public list.";
-		auto lines = wrapText(msg, fontPx(u, 0.80f), false, inner.getWidth() -
+		auto lines = wrapText(msg, fontPx(u, 0.84f), false, inner.getWidth() -
 				(s32)(0.8f * u));
 		s32 y = inner.UpperLeftCorner.Y +
-				(inner.getHeight() - (s32)lines.size() * (s32)(0.44f * u)) / 2;
+				(inner.getHeight() - (s32)lines.size() * (s32)(0.46f * u)) / 2;
 		for (const auto &ln : lines) {
 			drawStringCentered(driver, &inner, ln,
 					core::rect<s32>(inner.UpperLeftCorner.X, y,
 							inner.LowerRightCorner.X,
-							y + (s32)(0.44f * u)),
-					fontPx(u, 0.80f), false, COL_MUTED);
-			y += (s32)(0.44f * u);
+							y + (s32)(0.46f * u)),
+					fontPx(u, 0.84f), false, COL_MUTED);
+			y += (s32)(0.46f * u);
 		}
 		return;
 	}
@@ -1659,44 +1690,56 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 	const int first = std::max(0, (int)(m_scroll_px / (f32)row_h));
 	const f32 frac = m_scroll_px - (f32)first * (f32)row_h;
 	s32 y = inner.UpperLeftCorner.Y - (s32)frac;
-	core::rect<s32> clip = inner;
 	for (int i = first; i < total && y < inner.LowerRightCorner.Y; i++, y += row_h) {
 		const ServerEntry &s = m_servers[i];
-		if (y + row_h <= inner.UpperLeftCorner.Y + 1)
+		const s32 row_top = std::max(y + 2, inner.UpperLeftCorner.Y);
+		const s32 row_bot = std::min(y + row_h - 3, inner.LowerRightCorner.Y);
+		if (row_bot <= row_top)
 			continue;
 		const bool sel = (i == m_sel_server);
-		const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
-				inner.LowerRightCorner.X, y + row_h - 3);
+		const core::rect<s32> rr(inner.UpperLeftCorner.X, row_top,
+				inner.LowerRightCorner.X, row_bot);
 		if (sel) {
 			driver->draw2DRectangle(COL_ROW_SEL, rr);
 			driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
 					rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
 					rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
 					rr.LowerRightCorner.Y));
-		} else if (i > first) {
+		} else if (i > first && y - 1 >= inner.UpperLeftCorner.Y) {
 			driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
 					rr.UpperLeftCorner.X + (s32)(0.14f * u), y - 1,
 					rr.LowerRightCorner.X - (s32)(0.14f * u), y));
 		}
-		const s32 tx = rr.UpperLeftCorner.X + (s32)(0.22f * u);
-		const s32 tw_max = rr.getWidth() - (s32)(1.9f * u);
-		core::rect<s32> tclip(tx, y, tx + std::max<s32>(40, tw_max), y + row_h);
-		drawString(driver, &tclip, s.name, tx, y + (s32)(0.11f * u),
-				fontPx(u, 0.82f), true, sel ? COL_TITLE : COL_BODY);
+		const s32 clip_top = std::max(y, inner.UpperLeftCorner.Y);
+		const s32 clip_bot = std::min(y + row_h, inner.LowerRightCorner.Y);
+		if (clip_bot <= clip_top)
+			continue;
+		const s32 tx = inner.UpperLeftCorner.X + (s32)(0.22f * u);
+		const s32 badge_w = (s32)(1.9f * u);
+		const s32 title_w = inner.getWidth() - (s32)(0.30f * u) - badge_w;
+		core::rect<s32> tclip(tx, clip_top, tx + std::max<s32>(40, title_w),
+				clip_bot);
+		drawString(driver, &tclip, s.name, tx, y + (s32)(0.07f * u),
+				fontPx(u, 0.86f), true, sel ? COL_TITLE : COL_BODY);
 		std::string sub = s.address + ":" + std::to_string(s.port);
-		if (s.max_players > 0) {
-			sub += "   ";
-			sub += std::to_string(s.players) + "/" +
-					std::to_string(s.max_players) + " players";
-		}
 		if (!s.compatible)
 			sub += "   (older server)";
-		drawString(driver, &tclip, sub, tx, y + (s32)(0.47f * u),
-				fontPx(u, 0.60f), false, sel ? COL_BODY : COL_MUTED);
+		drawString(driver, &tclip, sub, tx, y + (s32)(0.42f * u),
+				fontPx(u, 0.64f), false, sel ? COL_BODY : COL_MUTED);
+		const s32 rx = inner.LowerRightCorner.X - (s32)(0.18f * u);
+		if (s.max_players > 0 || s.players > 0) {
+			const std::string pl = std::to_string(s.players) + "/" +
+					std::to_string(s.max_players);
+			core::rect<s32> bclip(inner.UpperLeftCorner.X + inner.getWidth() -
+					badge_w, clip_top, inner.LowerRightCorner.X, clip_bot);
+			drawStringRight(driver, &bclip, pl, rx, y + (s32)(0.09f * u),
+					fontPx(u, 0.64f), true, sel ? COL_TITLE : COL_BODY);
+		}
 		if (s.favorite) {
-			drawStringRight(driver, &clip, "FAVORITE",
-					rr.LowerRightCorner.X - (s32)(0.18f * u),
-					y + (s32)(0.16f * u), fontPx(u, 0.54f), true, COL_TITLE);
+			core::rect<s32> bclip(inner.UpperLeftCorner.X + inner.getWidth() -
+					badge_w, clip_top, inner.LowerRightCorner.X, clip_bot);
+			drawStringRight(driver, &bclip, "FAVORITE", rx,
+					y + (s32)(0.44f * u), fontPx(u, 0.52f), true, COL_MUTED);
 		}
 	}
 
@@ -1717,6 +1760,45 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 				(m_scroll_px / max_scroll);
 		driver->draw2DRectangle(COL_TITLE, core::rect<s32>(tx0, (s32)tpos,
 				tx1, (s32)(tpos + thumb_h)));
+	}
+}
+
+void GUILuantiPlusMenu::drawServerDetails(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	drawNine(driver, m_card_dark, L.details, 18, nullptr, u);
+	const s32 padx = (s32)(0.24f * u);
+	core::rect<s32> in = L.details;
+	in.UpperLeftCorner.X += padx;
+	in.UpperLeftCorner.Y += (s32)(0.10f * u);
+	in.LowerRightCorner.X -= padx;
+	in.LowerRightCorner.Y -= (s32)(0.08f * u);
+	if (in.getHeight() <= 0 || in.getWidth() <= 0)
+		return;
+	const ServerEntry *s = (m_sel_server >= 0 && m_sel_server < (int)m_servers.size()) ?
+			&m_servers[m_sel_server] : nullptr;
+	if (!s) {
+		drawString(driver, &in, "Select a server to see its description.",
+				in.UpperLeftCorner.X, in.UpperLeftCorner.Y + (s32)(0.10f * u),
+				fontPx(u, 0.78f), false, COL_MUTED, false);
+		return;
+	}
+	std::string head = s->name;
+	if (!s->description.empty())
+		head += "  -  " + s->description;
+	else
+		head += "  -  No description.";
+	const unsigned int px = fontPx(u, 0.78f);
+	auto lines = wrapText(head, px, false, in.getWidth());
+	s32 y = in.UpperLeftCorner.Y;
+	for (size_t i = 0; i < lines.size() && i < 2; i++) {
+		if (y + (s32)(0.34f * u) > in.LowerRightCorner.Y)
+			break;
+		drawString(driver, &in, lines[i], in.UpperLeftCorner.X, y, px, false,
+				i == 0 ? COL_TITLE : COL_BODY, false);
+		y += (s32)(0.36f * u);
 	}
 }
 
@@ -1760,27 +1842,35 @@ void GUILuantiPlusMenu::drawWorldList(video::IVideoDriver *driver, u64 now)
 		const WorldEntry &w = m_worlds[i];
 		if (y + row_h <= inner.UpperLeftCorner.Y + 1)
 			continue;
+		const s32 row_top = std::max(y + 2, inner.UpperLeftCorner.Y);
+		const s32 row_bot = std::min(y + row_h - 3, inner.LowerRightCorner.Y);
+		if (row_bot <= row_top)
+			continue;
 		const bool sel = (i == m_sel_world);
-		const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
-				inner.LowerRightCorner.X, y + row_h - 3);
+		const core::rect<s32> rr(inner.UpperLeftCorner.X, row_top,
+				inner.LowerRightCorner.X, row_bot);
 		if (sel) {
 			driver->draw2DRectangle(COL_ROW_SEL, rr);
 			driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
 					rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
 					rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
 					rr.LowerRightCorner.Y));
-		} else if (i > first) {
+		} else if (i > first && y - 1 >= inner.UpperLeftCorner.Y) {
 			driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
 					rr.UpperLeftCorner.X + (s32)(0.14f * u), y - 1,
 					rr.LowerRightCorner.X - (s32)(0.14f * u), y));
 		}
-		const s32 tx = rr.UpperLeftCorner.X + (s32)(0.22f * u);
-		core::rect<s32> tclip(tx, y, rr.LowerRightCorner.X - (s32)(0.2f * u),
-				y + row_h);
-		drawString(driver, &tclip, w.name, tx, y + (s32)(0.11f * u),
-				fontPx(u, 0.82f), true, sel ? COL_TITLE : COL_BODY);
+		const s32 clip_top = std::max(y, inner.UpperLeftCorner.Y);
+		const s32 clip_bot = std::min(y + row_h, inner.LowerRightCorner.Y);
+		if (clip_bot <= clip_top)
+			continue;
+		const s32 tx = inner.UpperLeftCorner.X + (s32)(0.22f * u);
+		core::rect<s32> tclip(tx, clip_top, inner.LowerRightCorner.X - (s32)(0.2f * u),
+				clip_bot);
+		drawString(driver, &tclip, w.name, tx, y + (s32)(0.07f * u),
+				fontPx(u, 0.86f), true, sel ? COL_TITLE : COL_BODY);
 		drawString(driver, &tclip, "Game: " + (w.game.empty() ? w.gameid : w.game),
-				tx, y + (s32)(0.47f * u), fontPx(u, 0.60f), false,
+				tx, y + (s32)(0.42f * u), fontPx(u, 0.64f), false,
 				sel ? COL_BODY : COL_MUTED);
 	}
 
@@ -1849,39 +1939,49 @@ void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
 			const PkgEntry &p = m_pkgs[i];
 			if (y + row_h <= inner.UpperLeftCorner.Y + 1)
 				continue;
+			const s32 row_top = std::max(y + 2, inner.UpperLeftCorner.Y);
+			const s32 row_bot = std::min(y + row_h - 3, inner.LowerRightCorner.Y);
+			if (row_bot <= row_top)
+				continue;
 			const bool sel = (i == m_sel_pkg);
-			const core::rect<s32> rr(inner.UpperLeftCorner.X, y + 2,
-					inner.LowerRightCorner.X, y + row_h - 3);
+			const core::rect<s32> rr(inner.UpperLeftCorner.X, row_top,
+					inner.LowerRightCorner.X, row_bot);
 			if (sel) {
 				driver->draw2DRectangle(COL_ROW_SEL, rr);
 				driver->draw2DRectangle(COL_TITLE, core::rect<s32>(
 						rr.UpperLeftCorner.X, rr.UpperLeftCorner.Y,
 						rr.UpperLeftCorner.X + std::max<s32>(3, (s32)(0.06f * u)),
 						rr.LowerRightCorner.Y));
-			} else if (i > first) {
+			} else if (i > first && y - 1 >= inner.UpperLeftCorner.Y) {
 				driver->draw2DRectangle(COL_ROW_LINE, core::rect<s32>(
 						rr.UpperLeftCorner.X + (s32)(0.12f * u), y - 1,
 						rr.LowerRightCorner.X - (s32)(0.12f * u), y));
 			}
-			const s32 tx = rr.UpperLeftCorner.X + (s32)(0.18f * u);
-			core::rect<s32> tclip(tx, y,
-					rr.LowerRightCorner.X - (s32)(0.85f * u), y + row_h);
-			drawString(driver, &tclip, p.title, tx, y + (s32)(0.10f * u),
-					fontPx(u, 0.80f), true, sel ? COL_TITLE : COL_BODY);
+			const s32 clip_top = std::max(y, inner.UpperLeftCorner.Y);
+			const s32 clip_bot = std::min(y + row_h, inner.LowerRightCorner.Y);
+			if (clip_bot <= clip_top)
+				continue;
+			const s32 tx = inner.UpperLeftCorner.X + (s32)(0.18f * u);
+			core::rect<s32> tclip(tx, clip_top,
+					inner.LowerRightCorner.X - (s32)(0.85f * u), clip_bot);
+			drawString(driver, &tclip, p.title, tx, y + (s32)(0.07f * u),
+					fontPx(u, 0.84f), true, sel ? COL_TITLE : COL_BODY);
 			std::string sub = p.author.empty() ? p.name : (p.name + " - " + p.author);
 			if (m_pkg_kind == 2 && p.enabled && p.order > 0)
 				sub += "   #" + std::to_string(p.order);
-			drawString(driver, &tclip, sub, tx, y + (s32)(0.46f * u),
-					fontPx(u, 0.58f), false, sel ? COL_BODY : COL_MUTED);
+			drawString(driver, &tclip, sub, tx, y + (s32)(0.42f * u),
+					fontPx(u, 0.62f), false, sel ? COL_BODY : COL_MUTED);
+			core::rect<s32> bclip(inner.UpperLeftCorner.X + inner.getWidth() -
+					(s32)(0.85f * u), clip_top, inner.LowerRightCorner.X, clip_bot);
 			if (m_pkg_kind == 2) {
-				drawStringRight(driver, &inner, p.enabled ? "ON" : "OFF",
+				drawStringRight(driver, &bclip, p.enabled ? "ON" : "OFF",
 						rr.LowerRightCorner.X - (s32)(0.14f * u),
-						y + (s32)(0.16f * u), fontPx(u, 0.52f), true,
+						y + (s32)(0.12f * u), fontPx(u, 0.58f), true,
 						p.enabled ? COL_TITLE : COL_FAINT);
 			} else if (p.is_modpack) {
-				drawStringRight(driver, &inner, "PACK",
+				drawStringRight(driver, &bclip, "PACK",
 						rr.LowerRightCorner.X - (s32)(0.14f * u),
-						y + (s32)(0.16f * u), fontPx(u, 0.52f), true, COL_MUTED);
+						y + (s32)(0.12f * u), fontPx(u, 0.54f), true, COL_MUTED);
 			}
 		}
 
@@ -1981,7 +2081,7 @@ void GUILuantiPlusMenu::drawButtons(video::IVideoDriver *driver, u64 now)
 			tex = hover ? m_btn_ghost_hover : m_btn_ghost;
 		drawNine(driver, tex, b.rect, 12, nullptr, L.u);
 		drawStringCentered(driver, nullptr, b.label, b.rect,
-				fontPx(L.u, b.small ? 0.74f : 0.86f), true,
+				fontPx(L.u, b.small ? 0.78f : 0.90f), true,
 				b.primary ? video::SColor(255, 5, 5, 5) : COL_BTN_TEXT);
 	}
 }
@@ -2011,13 +2111,13 @@ void GUILuantiPlusMenu::drawOverlay(video::IVideoDriver *driver, u64 now)
 				msg = "\"" + m_pkgs[m_sel_pkg].title +
 						"\" will be removed from this device.";
 		}
-		drawString(driver, nullptr, title, px, py, fontPx(u, 1.22f), true,
+		drawString(driver, nullptr, title, px, py, fontPx(u, 1.26f), true,
 				COL_TITLE);
-		auto lines = wrapText(msg, fontPx(u, 0.78f), false,
+		auto lines = wrapText(msg, fontPx(u, 0.82f), false,
 				ov.getWidth() - (s32)(0.84f * u));
 		s32 y = ov.UpperLeftCorner.Y + (s32)(1.12f * u);
 		for (const auto &ln : lines) {
-			drawString(driver, nullptr, ln, px, y, fontPx(u, 0.78f), false,
+			drawString(driver, nullptr, ln, px, y, fontPx(u, 0.82f), false,
 					COL_BODY);
 			y += (s32)(0.38f * u);
 		}
@@ -2059,10 +2159,10 @@ void GUILuantiPlusMenu::drawFade(video::IVideoDriver *driver, u64 now)
 	const s32 W = (s32)m_layout.screensize.X;
 	const s32 H = (s32)m_layout.screensize.Y;
 	const u64 elapsed = (now >= m_fade_start_ms) ? (now - m_fade_start_ms) : 0;
-	const u64 dur = 380;
+	const u64 dur = 280;
 	if (elapsed < dur) {
 		const f32 t = (f32)elapsed / (f32)dur;
-		const s32 a = (s32)(210.0f * (1.0f - t) * (1.0f - t));
+		const s32 a = (s32)(110.0f * (1.0f - t) * (1.0f - t));
 		if (a > 0)
 			driver->draw2DRectangle(video::SColor(a, 5, 5, 5),
 					core::rect<s32>(0, 0, W, H));
@@ -2096,18 +2196,20 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 				heading += ".";
 			}
 		}
-		drawString(driver, nullptr, heading, cx, cy + (s32)(0.02f * u),
+		drawString(driver, nullptr, heading, cx, cy,
 				hpx, true, COL_TITLE);
-		drawString(driver, nullptr, def.subtitle, cx, cy + (s32)(0.98f * u),
-				fontPx(u, 0.82f), false, COL_MUTED);
+		const s32 sub_y = (m_section == 0 || m_section == 4) ?
+				(s32)(0.94f * u) : (s32)(0.82f * u);
+		drawString(driver, nullptr, def.subtitle, cx, cy + sub_y,
+				fontPx(u, 0.86f), false, COL_MUTED);
 	}
 
 	if (m_section == 0 || m_section == 4) {
 		// Info cards.
 		const s32 card_x0 = cx, card_x1 = cx + cw;
 		if (m_section == 0) {
-			core::rect<s32> c1(card_x0, cy + (s32)(1.54f * u), card_x1,
-					cy + (s32)(3.68f * u));
+			core::rect<s32> c1(card_x0, cy + (s32)(1.50f * u), card_x1,
+					cy + (s32)(4.00f * u));
 			drawNine(driver, m_card_tex, c1, 20, nullptr, u);
 			s32 ty = c1.UpperLeftCorner.Y + (s32)(0.30f * u);
 			const s32 tx = c1.UpperLeftCorner.X + (s32)(0.40f * u);
@@ -2115,57 +2217,66 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 					fontPx(u, 1.02f), true, COL_TITLE);
 			ty += (s32)(0.62f * u);
 			for (const char *line : def.card1) {
-				auto lines = wrapText(line, fontPx(u, 0.78f), false,
+				auto lines = wrapText(line, fontPx(u, 0.76f), false,
 						c1.getWidth() - (s32)(0.9f * u));
 				for (const auto &ln : lines) {
 					drawString(driver, nullptr, ln, tx, ty,
-							fontPx(u, 0.78f), false, COL_BODY);
-					ty += (s32)(0.42f * u);
+							fontPx(u, 0.76f), false, COL_BODY);
+					ty += (s32)(0.38f * u);
 				}
-				ty += (s32)(0.10f * u);
+				ty += (s32)(0.06f * u);
 			}
-			core::rect<s32> c2(card_x0, cy + (s32)(3.92f * u), card_x1,
-					cy + (s32)(6.02f * u));
+			core::rect<s32> c2(card_x0, cy + (s32)(4.12f * u), card_x1,
+					cy + (s32)(6.30f * u));
 			drawNine(driver, m_card_tex, c2, 20, nullptr, u);
 			ty = c2.UpperLeftCorner.Y + (s32)(0.28f * u);
 			drawString(driver, nullptr, def.card2_title, tx, ty,
 					fontPx(u, 1.02f), true, COL_TITLE);
 			ty += (s32)(0.62f * u);
 			for (const char *line : def.card2) {
-				auto lines = wrapText(line, fontPx(u, 0.78f), false,
+				auto lines = wrapText(line, fontPx(u, 0.76f), false,
 						c2.getWidth() - (s32)(0.9f * u));
 				for (const auto &ln : lines) {
 					drawString(driver, nullptr, ln, tx, ty,
-							fontPx(u, 0.78f), false, COL_BODY);
-					ty += (s32)(0.42f * u);
+							fontPx(u, 0.76f), false, COL_BODY);
+					ty += (s32)(0.38f * u);
 				}
-				ty += (s32)(0.06f * u);
+				ty += (s32)(0.04f * u);
 			}
 		} else {
-			core::rect<s32> c1(card_x0, cy + (s32)(1.54f * u), card_x1,
-					cy + (s32)(6.02f * u));
+			core::rect<s32> c1(card_x0, cy + (s32)(1.50f * u), card_x1,
+					cy + (s32)(6.28f * u));
 			drawNine(driver, m_card_tex, c1, 20, nullptr, u);
-			s32 ty = c1.UpperLeftCorner.Y + (s32)(0.28f * u);
+			s32 ty = c1.UpperLeftCorner.Y + (s32)(0.26f * u);
 			const s32 tx = c1.UpperLeftCorner.X + (s32)(0.40f * u);
 			drawString(driver, nullptr, def.card1_title, tx, ty,
 					fontPx(u, 1.02f), true, COL_TITLE);
-			ty += (s32)(0.62f * u);
-			const unsigned int cpx = fontPx(u, 0.62f);
-			for (size_t i = 0; i < sizeof(BG_CREDIT_LINES) /
-					sizeof(BG_CREDIT_LINES[0]); i++) {
-				auto lines = wrapText(BG_CREDIT_LINES[i], cpx, false,
-						c1.getWidth() - (s32)(0.9f * u));
-				for (const auto &ln : lines) {
-					drawString(driver, nullptr, ln, tx, ty, cpx, false,
-							COL_BODY, false);
-					ty += (s32)(0.30f * u);
+			ty += (s32)(0.58f * u);
+			const unsigned int cpx = fontPx(u, 0.58f);
+			const size_t ncred = sizeof(BG_CREDIT_LINES) / sizeof(BG_CREDIT_LINES[0]);
+			const s32 col_gap = (s32)(0.35f * u);
+			const s32 col_w = (c1.getWidth() - (s32)(0.80f * u) - col_gap) / 2;
+			const size_t half = (ncred + 1) / 2;
+			for (size_t col = 0; col < 2; col++) {
+				s32 y = ty;
+				const s32 x = tx + (s32)col * (col_w + col_gap);
+				for (size_t i = col * half; i < ncred && i < (col + 1) * half; i++) {
+					auto lines = wrapText(BG_CREDIT_LINES[i], cpx, false, col_w);
+					for (const auto &ln : lines) {
+						if (y + (s32)(0.26f * u) > c1.LowerRightCorner.Y -
+								(s32)(0.25f * u))
+							break;
+						drawString(driver, nullptr, ln, x, y, cpx, false,
+								COL_BODY, false);
+						y += (s32)(0.275f * u);
+					}
+					y += (s32)(0.07f * u);
 				}
-				ty += (s32)(0.06f * u);
 			}
-			ty += (s32)(0.12f * u);
 			drawString(driver, nullptr,
 					"All credits and license notes are in the README.",
-					tx, ty, cpx, false, COL_MUTED, false);
+					tx, c1.LowerRightCorner.Y - (s32)(0.36f * u), cpx, false,
+					COL_MUTED, false);
 		}
 		// Classic button drawn directly (it is not in the button list).
 		drawNine(driver, m_btn_ghost, L.classic, 12, nullptr, u);
@@ -2173,6 +2284,7 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 				L.classic, fontPx(u, 0.90f), true, COL_BTN_TEXT);
 	} else if (m_section == 1) {
 		drawServerList(driver, now);
+		drawServerDetails(driver, now);
 		drawField(driver, Field::Name, "NAME", "Player name", false);
 		drawField(driver, Field::Address, "ADDRESS", "server.example.org", false);
 		drawField(driver, Field::Port, "PORT", "30000", false);
@@ -2186,10 +2298,9 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 	}
 
 	// Transient notice above the action buttons.
-	if (!m_notice.empty() && now < m_notice_until) {
-		const s32 by = cy + (s32)(6.28f * u) - (s32)(0.46f * u);
-		drawString(driver, nullptr, m_notice, cx, by, fontPx(u, 0.76f), true,
-				COL_TITLE);
+	if (!m_notice.empty() && now < m_notice_until && L.notice_y > 0) {
+		drawString(driver, nullptr, m_notice, cx, L.notice_y, fontPx(u, 0.78f),
+				true, COL_TITLE);
 	}
 }
 

@@ -80,6 +80,7 @@ private:
 		std::vector<Button> buttons;
 		core::rect<s32> overlay;
 		core::rect<s32> overlay_sub; // extra row inside the overlay
+		s32 notice_y = 0;
 	};
 
 	struct ServerEntry {
@@ -116,6 +117,9 @@ private:
 	u64 m_next_poll_ms = 0;
 
 	u32 m_bg_index = 0;
+	bool m_bg_first = true;
+	bool m_bg_change_pending = false;
+	u64 m_bg_last_switch_ms = 0;
 	std::string m_bg_name;
 	video::ITexture *m_bg_tex = nullptr;
 	video::ITexture *m_logo_tex = nullptr;
@@ -199,6 +203,7 @@ private:
 	void drawChrome(video::IVideoDriver *driver, u64 now);
 	void drawContent(video::IVideoDriver *driver, u64 now);
 	void drawServerList(video::IVideoDriver *driver, u64 now);
+	void drawServerDetails(video::IVideoDriver *driver, u64 now);
 	void drawWorldList(video::IVideoDriver *driver, u64 now);
 	void drawContentScreen(video::IVideoDriver *driver, u64 now);
 	void drawField(video::IVideoDriver *driver, Field field, const std::string &label,

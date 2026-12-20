@@ -74,13 +74,9 @@ public class MainActivity extends AppCompatActivity {
 				startNative();
 			} else {
 				if (mProgressBar != null) {
+					// LuaCraft: always show the rotating spinner, no progress bar.
 					mProgressBar.setVisibility(View.VISIBLE);
-					if (progress == INDETERMINATE) {
-						mProgressBar.setIndeterminate(true);
-					} else {
-						mProgressBar.setIndeterminate(false);
-						mProgressBar.setProgress(progress);
-					}
+					mProgressBar.setIndeterminate(true);
 				}
 				mTextView.setVisibility(View.VISIBLE);
 				if (message != 0)

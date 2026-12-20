@@ -303,6 +303,8 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	static const char *const bg_files[] = {
 		"lp_shot_1.jpg", "lp_shot_2.jpg", "lp_shot_3.jpg",
 		"lp_shot_4.jpg", "lp_shot_5.jpg", "lp_shot_6.jpg",
+		"lp_shot_7.jpg", "lp_shot_8.jpg", "lp_shot_9.jpg",
+		"lp_shot_10.jpg", "lp_shot_11.jpg", "lp_shot_12.jpg",
 	};
 	static const wchar_t *const bg_credits[] = {
 		L"Perttu Ahola / Minetest developers - CC BY-SA 3.0 - Wikimedia Commons",
@@ -311,15 +313,52 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
 		L"Dokimi, Mantar et al. - CC BY-SA 3.0 - Wikimedia Commons",
 		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
+		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
+		L"Perttu Ahola, Vanessa Ezekowitz et al. - CC BY-SA 3.0 - Wikimedia Commons",
+		L"Kotolegokot - CC BY-SA 3.0 - Wikimedia Commons",
+		L"cisoun - CC BY-SA 4.0 - Wikimedia Commons",
+		L"Nodecore mod: Aaron Suen; screenshot: PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
+		L"Minetest Team; screenshot: PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
 	};
 	const u32 bg_count = sizeof(bg_files) / sizeof(bg_files[0]);
 
-	u32 bg_index = g_settings->getU16("lp_bg_index");
-	if (bg_index >= bg_count)
-		bg_index = 0;
-
 	auto *driver = get_video_driver();
 	v2u32 screensize = getWindowSize();
+
+	const u64 now_ms = porting::getTimeMs();
+	const u64 prev_ms = m_load_session_last_ms;
+	const bool new_session = !m_load_session_active ||
+			prev_ms == 0 || (now_ms - prev_ms) > 2500;
+	if (new_session) {
+		m_load_session_active = true;
+		m_load_session_start_ms = now_ms;
+		m_load_screen_time = 0.0f;
+		m_load_shown_percent = 0.0f;
+		u32 seed = (u32)(now_ms ^ (now_ms >> 17) ^ ((u64)(uintptr_t)this));
+		seed = seed * 2654435761u + 1u;
+		m_load_bg_index = (int)((seed >> 8) % bg_count);
+		m_load_bg_name.clear();
+		m_load_bg_texture = nullptr;
+		m_load_bg_last_switch_ms = now_ms;
+	}
+	const float real_dt = prev_ms ? std::clamp((float)(now_ms - prev_ms) / 1000.0f,
+			0.0f, 0.25f) : 0.0f;
+	m_load_session_last_ms = now_ms;
+
+	// Change the background every 6 seconds during loading, never the same twice.
+	if (now_ms - m_load_bg_last_switch_ms > 6000) {
+		static u32 rng = 0;
+		rng = rng * 1664525u + 1013904223u + (u32)(now_ms >> 3);
+		int idx = (m_load_bg_index + 1 + (int)(rng % (bg_count - 1))) % (int)bg_count;
+		if (idx == m_load_bg_index)
+			idx = (idx + 1) % (int)bg_count;
+		m_load_bg_index = idx;
+		m_load_bg_name.clear();
+		m_load_bg_texture = nullptr;
+		m_load_bg_last_switch_ms = now_ms;
+	}
+	const u32 bg_index = (m_load_bg_index >= 0 && (u32)m_load_bg_index < bg_count) ?
+			(u32)m_load_bg_index : 0;
 
 	// Load (and cache) the background image for this index.
 	if (m_load_bg_name != bg_files[bg_index]) {
@@ -333,9 +372,8 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 			warningstream << "Loading screen: could not load " << path << std::endl;
 	}
 
-	// Advance the zoom loop (24 s period: slow zoom in, then slow zoom out).
-	if (dtime > 0.0f && dtime < 0.5f)
-		m_load_bg_phase += dtime;
+	// Zoom loop driven by real time (24 s period: slow zoom in, then out).
+	m_load_bg_phase = (float)(now_ms - m_load_session_start_ms) / 1000.0f;
 	if (m_load_bg_phase > 240.0f || m_load_bg_phase < 0.0f)
 		m_load_bg_phase = 0.0f;
 	const float period = 24.0f;
@@ -375,24 +413,22 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 				nullptr, nullptr, true);
 	}
 
-	// Progress value: smooth towards the target so the bar never jumps.
+	// Progress value: smooth, never decreasing, and mapped so the bar reaches
+	// 100% before the game is ready (some loading steps report low values).
 	int target_percent = percent;
 	if (indef_pos) {
-		*indef_pos = fmodf(*indef_pos + (dtime * 50.0f), 140.0f);
+		*indef_pos = fmodf(*indef_pos + (real_dt * 50.0f), 140.0f);
 		target_percent = std::min((int)*indef_pos, 100);
 	}
 	target_percent = rangelim(target_percent, 0, 100);
-
-	// A new loading screen starts with dtime == 0 (or a large step).
-	const bool fresh = !(dtime > 0.0f && dtime < 0.5f);
-	if (fresh) {
-		m_load_screen_time = 0.0f;
-		m_load_shown_percent = (float)target_percent;
-	} else {
-		m_load_screen_time += dtime;
-		const float k = std::clamp(dtime * 6.0f, 0.0f, 1.0f);
-		m_load_shown_percent += ((float)target_percent - m_load_shown_percent) * k;
+	m_load_screen_time += real_dt;
+	const float visual = (target_percent >= 100) ? 100.0f :
+			std::min(100.0f, (float)target_percent * 1.15f + 10.0f);
+	if (visual > m_load_shown_percent) {
+		const float k = std::clamp(real_dt * 9.0f, 0.0f, 1.0f);
+		m_load_shown_percent += (visual - m_load_shown_percent) * k;
 	}
+	m_load_shown_percent = rangelim(m_load_shown_percent, 0.0f, 100.0f);
 	const int shown_percent = rangelim((int)std::lround(m_load_shown_percent), 0, 100);
 
 	std::wstring step = text;
@@ -416,7 +452,7 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 
 	// Dark base veil, then soft gradients at the top and bottom so the texts
 	// stay readable while the screenshot keeps its colour tones.
-	driver->draw2DRectangle(video::SColor(118, 0, 0, 0), fullrect, &fullrect);
+	driver->draw2DRectangle(video::SColor(58, 0, 0, 0), fullrect, &fullrect);
 	{
 		const s32 bands = 24;
 		const s32 top_h = std::max<s32>(1, (s32)(H * 0.24f));
@@ -558,15 +594,6 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 		driver->draw2DRectangle(video::SColor(255, 255, 255, 255),
 				core::rect<s32>(marker_x, H - bar_h * 3, marker_x + marker_w,
 						H), &fullrect);
-	}
-
-	// Fade in from black when the screen opens.
-	if (m_load_screen_time < 0.9f) {
-		const float k = std::clamp(1.0f - m_load_screen_time / 0.9f, 0.0f, 1.0f);
-		const int alpha = (int)(255.0f * k * k);
-		if (alpha > 0)
-			driver->draw2DRectangle(video::SColor(alpha, 0, 0, 0), fullrect,
-					&fullrect);
 	}
 
 	driver->endScene();

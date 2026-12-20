@@ -10,6 +10,8 @@ if not core.get_http_api then
 	return
 end
 
+local lp = rawget(_G, "lp_theme")
+
 -- Filter
 local search_string = ""
 local cur_page = 1
@@ -120,10 +122,13 @@ local function get_info_formspec(size, padding, text)
 		"formspec_version[6]",
 		"size[", size.x, ",", size.y, "]",
 		"padding[0,0]",
-		"bgcolor[;true]",
+		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
 
-		"label[", padding.x + 3.625, ",4.35;", text, "]",
+		lp and lp.label(padding.x + 3.625, 4.35, text,
+			{ size = "*1.5", bold = true, color = lp.C.title }) or
+			("label[" .. (padding.x + 3.625) .. ",4.35;" .. text .. "]"),
 		"container[", padding.x, ",", size.y - 0.8 - padding.y, "]",
+		lp and lp.btn_style("back", "ghost") or "",
 		"button[0,0;2,0.8;back;", fgettext("Back"), "]",
 		"container_end[]",
 	})
@@ -205,9 +210,14 @@ local function get_formspec(dlgdata)
 	local category_button_w = math.min(max_button_w, 3)
 	local function make_category_button(name, label, selected)
 		category_x = category_x + 1
+		local rect = ("%f,0;%f,0.8"):format((category_x - 1) * category_button_w,
+			category_button_w)
+		if lp then
+			return lp.btn_style(name, selected and "primary" or "ghost",
+				";font_size=*0.92") .. "button[" .. rect .. ";" .. name .. ";" .. label .. "]"
+		end
 		local color = selected and "#3A3A3A" or "#1A1A1A"
-		return ("style[%s;bgcolor=%s]button[%f,0;%f,0.8;%s;%s]"):format(name, color,
-				(category_x - 1) * category_button_w, category_button_w, name, label)
+		return ("style[%s;bgcolor=%s]button[%s;%s;%s]"):format(name, color, rect, name, label)
 	end
 
 
@@ -219,7 +229,7 @@ local function get_formspec(dlgdata)
 		"formspec_version[7]",
 		"size[", size.x, ",", size.y, "]",
 		"padding[0,0]",
-		"bgcolor[;true]",
+		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
 
 		"container[", window_padding.x, ",", window_padding.y, "]",
 
@@ -241,13 +251,14 @@ local function get_formspec(dlgdata)
 
 		-- Bottom strip start
 		"container[0,", H - 0.8, "]",
+		lp and lp.btn_style("back", "ghost") or "",
 		"button[0,0;2,0.8;back;", fgettext("Back"), "]",
 
 		-- Bottom-center: Page nav buttons
 		"container[", (W - 1*4 - 2) / 2, ",0]",
 		"image_button[0,0;1,0.8;", core.formspec_escape(defaulttexturedir), "start_icon.png;pstart;]",
 		"image_button[1,0;1,0.8;", core.formspec_escape(defaulttexturedir), "prev_icon.png;pback;]",
-		"style[pagenum;border=false]",
+		lp and lp.btn_style("pagenum", "ghost", ";font_size=*0.9") or "style[pagenum;border=false]",
 		"button[2,0;2,0.8;pagenum;", tonumber(cur_page), " / ", tonumber(dlgdata.pagemax), "]",
 		"image_button[4,0;1,0.8;", core.formspec_escape(defaulttexturedir), "next_icon.png;pnext;]",
 		"image_button[5,0;1,0.8;", core.formspec_escape(defaulttexturedir), "end_icon.png;pend;]",
@@ -255,7 +266,9 @@ local function get_formspec(dlgdata)
 
 		-- Bottom-right: updating
 		"container[", W - 3, ",0]",
-		"style[status,downloading,queued;border=false]",
+		lp and ("style[status,downloading,queued;border=false;bgimg=" ..
+			lp.tex("lp_blank.png") .. "]") or
+			"style[status,downloading,queued;border=false]",
 	}
 
 	if contentdb.number_downloading > 0 then
@@ -331,7 +344,8 @@ local function get_formspec(dlgdata)
 			(cell_h + cell_spacing) * math.floor((i - start_idx) / columns),
 			"]",
 
-			"box[0,0;", cell_w, ",", cell_h, ";#ffffff11]",
+			lp and lp.bg(0, 0, cell_w, cell_h, "card") or
+				("box[0,0;" .. cell_w .. "," .. cell_h .. ";#ffffff11]"),
 
 			-- image,
 			"image[0,0;", img_w, ",", cell_h, ";",
@@ -346,9 +360,13 @@ local function get_formspec(dlgdata)
 				-- avoid everything being one long line.
 				core.formspec_escape(core.wrap_text(package.short_description, 80)), "]",
 
-			"style[view_", i, ";border=false]",
-			"style[view_", i, ":hovered;bgimg=", core.formspec_escape(defaulttexturedir .. "button_hover_semitrans.png"), "]",
-			"style[view_", i, ":pressed;bgimg=", core.formspec_escape(defaulttexturedir .. "button_press_semitrans.png"), "]",
+			(lp and ("style[view_" .. i .. ";border=false;bgimg=" ..
+				lp.tex("lp_blank.png") .. ";bgimg_hovered=" ..
+				lp.tex("button_hover_semitrans.png") .. ";bgimg_pressed=" ..
+				lp.tex("button_press_semitrans.png") .. "]")
+				or ("style[view_" .. i .. ";border=false]" ..
+				"style[view_" .. i .. ":hovered;bgimg=" .. core.formspec_escape(defaulttexturedir .. "button_hover_semitrans.png") .. "]" ..
+				"style[view_" .. i .. ":pressed;bgimg=" .. core.formspec_escape(defaulttexturedir .. "button_press_semitrans.png") .. "]")),
 			"button[0,0;", cell_w, ",", cell_h, ";view_", i, ";]",
 		})
 

@@ -20,8 +20,8 @@ lp_theme.TITLE_Y = 2.34
 lp_theme.TITLE_STEP = 1.08
 lp_theme.TITLE_FS = 1.28
 
--- Background screenshots. All are grayscale, cropped and resized versions of
--- files from Wikimedia Commons; see README.md and the About tab for credits.
+-- Background screenshots in colour (resized to 1600 px wide), taken from
+-- Wikimedia Commons; see README.md and the About tab for credits.
 lp_theme.backgrounds = {
 	{
 		file = "lp_shot_1.jpg",
@@ -70,6 +70,54 @@ lp_theme.backgrounds = {
 		license = "CC BY-SA 4.0",
 		source = "Wikimedia Commons",
 		url = "https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot2.png",
+	},
+	{
+		file = "lp_shot_7.jpg",
+		title = "Minetest 5.2.0, screenshot 3",
+		author = "AirSThib",
+		license = "CC BY-SA 4.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot3.png",
+	},
+	{
+		file = "lp_shot_8.jpg",
+		title = "Minetest screenshot",
+		author = "Perttu Ahola, Vanessa Ezekowitz, et al.",
+		license = "CC BY-SA 3.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Minetest_screenshot.png",
+	},
+	{
+		file = "lp_shot_9.jpg",
+		title = "Minetest screenshot 2",
+		author = "Kotolegokot",
+		license = "CC BY-SA 3.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Minetest_screenshot_2.png",
+	},
+	{
+		file = "lp_shot_10.jpg",
+		title = "Minetest screenshot Sans titre2",
+		author = "cisoun",
+		license = "CC BY-SA 4.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Minetest_screenshot_Sans_titre2.jpg",
+	},
+	{
+		file = "lp_shot_11.jpg",
+		title = "Nodecore (Minetest), screenshot",
+		author = "Aaron Suen; screenshot PantheraLeo1359531",
+		license = "CC BY-SA 3.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Nodecore_(Minetest)_Screenshot_20230121_125928.png",
+	},
+	{
+		file = "lp_shot_12.jpg",
+		title = "Development test Minetest 5.6.1",
+		author = "Minetest Team; screenshot PantheraLeo1359531",
+		license = "CC BY-SA 3.0",
+		source = "Wikimedia Commons",
+		url = "https://commons.wikimedia.org/wiki/File:Development_test_Minetest_5.6.1_Screenshot_20230103_181657.png",
 	},
 }
 
@@ -296,6 +344,49 @@ function lp_theme.icon_button(name, x, y, size, texture, tooltip)
 		out = out .. "tooltip[" .. name .. ";" .. lp_theme.esc(tooltip) .. "]"
 	end
 	return out
+end
+
+--- Type style for all buttons, matching lp_theme.btn_style presets.
+function lp_theme.button_type_style(kind)
+	local presets = {
+		default = { "lp_btn.png", "lp_btn_hover.png", "lp_btn_pressed.png",
+			lp_theme.C.text, "" },
+		ghost = { "lp_btn_ghost.png", "lp_btn_ghost_hover.png",
+			"lp_btn_ghost_pressed.png", "#D6D6D6", "" },
+		primary = { "lp_btn_primary.png", "lp_btn_primary_hover.png",
+			"lp_btn_primary_pressed.png", lp_theme.C.primary_text, ";font=bold" },
+	}
+	local p = presets[kind or "default"] or presets.default
+	return "style_type[button;bgimg=" .. lp_theme.tex(p[1]) ..
+		";bgimg_hovered=" .. lp_theme.tex(p[2]) ..
+		";bgimg_pressed=" .. lp_theme.tex(p[3]) ..
+		";bgimg_middle=10;textcolor=" .. p[4] .. p[5] ..
+		";border=false;font_size=*0.95]"
+end
+
+--- New-style full-screen dialog body: colour screenshot, dark veil and
+--- monochrome widget styles. Same look as the native menu and the Lua tabs.
+function lp_theme.dialog_body(w, h)
+	local C = lp_theme.C
+	local bg = lp_theme.bg_entry()
+	return table.concat({
+		"bgcolor[" .. C.bg .. ";true]",
+		lp_theme.global_styles(),
+		"image[0,0;" .. lp_theme.n(w) .. "," .. lp_theme.n(h) .. ";" ..
+			lp_theme.esc(defaulttexturedir .. bg.file) .. "]",
+		"box[0,0;" .. lp_theme.n(w) .. "," .. lp_theme.n(h) .. ";#050505C4]",
+		"style_type[label;textcolor=" .. C.text .. ";font_size=*1.05]",
+		"style_type[field;border=false;bgcolor=" .. C.field ..
+			";textcolor=" .. C.title .. ";font_size=*1.0]",
+		"style_type[pwdfield;border=false;bgcolor=" .. C.field ..
+			";textcolor=" .. C.title .. "]",
+		"style_type[textarea;border=false;bgcolor=" .. C.field ..
+			";textcolor=" .. C.title .. "]",
+		"style_type[checkbox;textcolor=" .. C.text .. ";font_size=*1.0]",
+		"style_type[table;font_size=*0.95]",
+		lp_theme.button_type_style("ghost"),
+		"style_type[image_button;border=false]",
+	})
 end
 
 --- Global style rules for the main menu formspec.

@@ -532,17 +532,19 @@ local function get_formspec(dialogdata)
 
 	formspec_show_hack = not formspec_show_hack
 
+	local lp = (INIT == "mainmenu") and rawget(_G, "lp_theme") or nil
 	local fs = {
 		"formspec_version[6]",
 		"size[", tostring(tabsize.width), ",", tostring(tabsize.height + extra_h), "]",
 		core.settings:get_bool("touch_gui") and "padding[0.01,0.01]" or "",
-		"bgcolor[#0000]",
+		lp and lp.dialog_body(tabsize.width, tabsize.height + extra_h) or "bgcolor[#0000]",
 
 		-- HACK: this is needed to allow resubmitting the same formspec
 		formspec_show_hack and " " or "",
 
 		"box[0,0;", tostring(tabsize.width), ",", tostring(tabsize.height), ";#0000008C]",
 
+		lp and lp.btn_style("back", "ghost") or "",
 		("button[0,%f;%f,0.8;back;%s]"):format(
 				tabsize.height + 0.2, back_w,
 				-- TRANSLATORS: Button text to go back
@@ -574,8 +576,8 @@ local function get_formspec(dialogdata)
 		"container_end[]",
 		("scroll_container[0.25,1.25;%f,%f;leftscroll;vertical;0.1;0]"):format(
 			left_pane_width, tabsize.height - 1.5),
-		"style_type[button;border=false;bgcolor=#3333]",
-		"style_type[button:hover;border=false;bgcolor=#6663]",
+		lp and "" or "style_type[button;border=false;bgcolor=#3333]",
+		lp and "" or "style_type[button:hover;border=false;bgcolor=#6663]",
 	}
 
 	local y = 0
@@ -587,8 +589,14 @@ local function get_formspec(dialogdata)
 			last_section = other_page.section
 			y = y + 0.82
 		end
-		fs[#fs + 1] = ("box[0,%f;%f,0.8;%s]"):format(
-			y, left_pane_width-left_pane_padding, other_page.id == page_id and "#3A3A3A" or "#1A1A1A")
+		if lp then
+			fs[#fs + 1] = lp.btn_style("page_" .. other_page.id,
+				other_page.id == page_id and "primary" or "ghost",
+				";font_size=*0.92")
+		else
+			fs[#fs + 1] = ("box[0,%f;%f,0.8;%s]"):format(
+				y, left_pane_width-left_pane_padding, other_page.id == page_id and "#3A3A3A" or "#1A1A1A")
+		end
 		fs[#fs + 1] = ("button[0,%f;%f,0.8;page_%s;%s]")
 			:format(y, left_pane_width-left_pane_padding, other_page.id, fgettext(other_page.title))
 		y = y + 0.82
@@ -608,7 +616,7 @@ local function get_formspec(dialogdata)
 				left_pane_width + 0.25, scrollbar_w, tabsize.height - 1.5, dialogdata.leftscroll or 0)
 	end
 
-	fs[#fs + 1] = "style_type[button;border=;bgcolor=]"
+	fs[#fs + 1] = lp and lp.button_type_style("ghost") or "style_type[button;border=;bgcolor=]"
 
 	if not dialogdata.components then
 		dialogdata.components = page and build_page_components(page) or {}

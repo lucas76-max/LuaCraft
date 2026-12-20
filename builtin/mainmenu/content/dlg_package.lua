@@ -63,6 +63,8 @@ local function get_description_hypertext(package, info, loading_error)
 end
 
 
+local lp = rawget(_G, "lp_theme")
+
 local function get_formspec(data)
 	local package = data.package
 	local window_padding =  contentdb.get_formspec_padding()
@@ -116,16 +118,19 @@ local function get_formspec(data)
 		"formspec_version[7]",
 		"size[", size.x, ",",  size.y, "]",
 		"padding[0,0]",
-		"bgcolor[;true]",
+		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
 
 		"container[", window_padding.x, ",", window_padding.y, "]",
 
-		"button[0,", bottom_buttons_y, ";2,0.8;back;", fgettext("Back"), "]",
-		"button[", W - 3, ",", bottom_buttons_y, ";3,0.8;open_contentdb;", fgettext("ContentDB page"), "]",
+		(lp and lp.btn_style("back", "ghost") or "") ..
+			"button[0," .. bottom_buttons_y .. ";2,0.8;back;" .. fgettext("Back") .. "]",
+		(lp and lp.btn_style("open_contentdb", "ghost") or "") ..
+			"button[" .. (W - 3) .. "," .. bottom_buttons_y .. ";3,0.8;open_contentdb;" .. fgettext("ContentDB page") .. "]",
 
 		"style_type[label;font_size=+24;font=bold]",
 		"label[0,0.4;", core.formspec_escape(package.title), "]",
 		"style_type[label;font_size=;font=]",
+		lp and "style_type[label;textcolor=" .. lp.C.text .. ";font_size=*1.05]" or "",
 
 		"label[0,1.2;", core.formspec_escape(info_line), "]",
 	}
@@ -141,14 +146,14 @@ local function get_formspec(data)
 		formspec[#formspec + 1] = core.formspec_escape(defaulttexturedir)
 		formspec[#formspec + 1] = "cdb_downloading.png;3;400;]"
 	elseif package.queued then
-		formspec[#formspec + 1] = "style[queued;border=false]"
+		formspec[#formspec + 1] = lp and ("style[queued;border=false;bgimg=" .. lp.tex("lp_blank.png") .. "]") or "style[queued;border=false]"
 		formspec[#formspec + 1] = "image_button[5,0;1,1;" .. core.formspec_escape(defaulttexturedir)
 		formspec[#formspec + 1] = "cdb_queued.png;queued;]"
 	elseif not package.path then
 		-- TRANSLATORS: $1 = download size
 		local label = info and fgettext("Install [$1]", info.download_size) or
 			fgettext("Install")
-		formspec[#formspec + 1] = "style[install;bgcolor=#F2F2F2;textcolor=#050505]"
+		formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or "style[install;bgcolor=#F2F2F2;textcolor=#050505]"
 		formspec[#formspec + 1] = "button["
 		formspec[#formspec + 1] = right_button_rect
 		formspec[#formspec + 1] =";install;"
@@ -157,7 +162,7 @@ local function get_formspec(data)
 	else
 		if package.installed_release < package.release then
 			-- The install_ action also handles updating
-			formspec[#formspec + 1] = "style[install;bgcolor=#3A3A3A;textcolor=#FFFFFF]"
+			formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or "style[install;bgcolor=#3A3A3A;textcolor=#FFFFFF]"
 			formspec[#formspec + 1] = "button["
 			formspec[#formspec + 1] = left_button_rect
 			formspec[#formspec + 1] = ";install;"
@@ -165,7 +170,7 @@ local function get_formspec(data)
 			formspec[#formspec + 1] = "]"
 		end
 
-		formspec[#formspec + 1] = "style[uninstall;bgcolor=#262626;textcolor=#FFFFFF]"
+		formspec[#formspec + 1] = lp and lp.btn_style("uninstall", "ghost") or "style[uninstall;bgcolor=#262626;textcolor=#FFFFFF]"
 		formspec[#formspec + 1] = "button["
 		formspec[#formspec + 1] = right_button_rect
 		formspec[#formspec + 1] = ";uninstall;"

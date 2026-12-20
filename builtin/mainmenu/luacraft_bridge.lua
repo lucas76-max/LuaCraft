@@ -47,14 +47,13 @@ local function bridge_factory(tv_main)
 		local by_key = {}
 		local list = {}
 
-		local function add(server, is_fav)
-			local key = server_key(server)
-			local entry = by_key[key]
-			if not entry then
+		-- Public servers first: they carry the live player count and description.
+		for _, server in ipairs(public) do
+			if server.address then
 				local port = tonumber(server.port) or 30000
-				entry = {
+				local entry = {
 					name = server.name or (tostring(server.address) .. ":" .. tostring(port)),
-					address = tostring(server.address or ""),
+					address = tostring(server.address),
 					port = port,
 					players = tonumber(server.clients) or 0,
 					max_players = tonumber(server.max_clients) or 0,
@@ -64,47 +63,59 @@ local function bridge_factory(tv_main)
 					favorite = false,
 					compatible = true,
 				}
-				by_key[key] = entry
-				list[#list + 1] = entry
-			end
-			if is_fav then
-				entry.favorite = true
-			end
-			if server.proto_min or server.proto_max then
-				if not is_server_protocol_compat(server.proto_min, server.proto_max) then
-					entry.compatible = false
+				local key = server_key(entry)
+				if not by_key[key] then
+					by_key[key] = entry
+					list[#list + 1] = entry
+				end
+				if server.proto_min or server.proto_max then
+					if not is_server_protocol_compat(server.proto_min, server.proto_max) then
+						entry.compatible = false
+					end
 				end
 			end
 		end
 
-		-- Favorites first so they stay at the top of the list.
+		-- Favorites: mark them, or add them if they are not in the public list.
 		for _, fav in ipairs(favs) do
 			if fav.address then
-				add(fav, true)
-			end
-		end
-		for _, server in ipairs(public) do
-			if server.address then
-				local key = server_key(server)
-				local is_fav = by_key[key] ~= nil
-				add(server, is_fav)
+				local port = tonumber(fav.port) or 30000
+				local key = tostring(fav.address) .. ":" .. tostring(port)
+				local entry = by_key[key]
+				if not entry then
+					entry = {
+						name = fav.name or (tostring(fav.address) .. ":" .. tostring(port)),
+						address = tostring(fav.address),
+						port = port,
+						players = 0,
+						max_players = 0,
+						ping = -1,
+						description = fav.description or "",
+						url = "",
+						favorite = true,
+						compatible = true,
+					}
+					by_key[key] = entry
+					list[#list + 1] = entry
+				end
+				entry.favorite = true
 			end
 		end
 
-		-- Favorites are already first; push incompatible servers to the end.
+		-- Highest player count first; ties: favorites first, then name.
 		table.sort(list, function(a, b)
+			if a.players ~= b.players then
+				return a.players > b.players
+			end
 			if a.favorite ~= b.favorite then
 				return a.favorite
 			end
-			if a.compatible ~= b.compatible then
-				return a.compatible
-			end
-			return false
+			return a.name:lower() < b.name:lower()
 		end)
 
 		-- Cap the list to keep the native list fast.
-		if #list > 150 then
-			for i = #list, 151, -1 do
+		if #list > 200 then
+			for i = #list, 201, -1 do
 				list[i] = nil
 			end
 		end
