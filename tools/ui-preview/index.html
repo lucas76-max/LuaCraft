@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>LuaCraft — Aperçu monochrome et contrôles Garud</title>
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<header class="topbar">
+		<div class="brand">
+			<span class="brand-dot"></span>
+			<span class="brand-name">LuaCraft</span>
+			<span class="brand-sep">/</span>
+			<span class="brand-sub">Aperçu du menu et des contrôles</span>
+		</div>
+		<nav class="modes" aria-label="Modes d'aperçu">
+			<button type="button" class="mode-btn active" data-mode="menu">Accueil</button>
+			<button type="button" class="mode-btn" data-mode="game">En jeu</button>
+			<button type="button" class="mode-btn" data-mode="pause">Pause</button>
+			<button type="button" class="mode-btn" data-mode="loading">Chargement</button>
+			<button type="button" class="mode-btn" data-mode="compare">Comparer à Garud</button>
+		</nav>
+		<div class="topbar-note">Prototype natif C++ · monochrome</div>
+	</header>
+
+	<main class="viewport">
+		<!-- ============================== MENU ============================== -->
+		<section class="view active" id="menuView">
+			<div class="stage-frame menu-frame">
+				<div class="menu-stage" id="menuStage" aria-label="Menu principal LuaCraft"></div>
+			</div>
+			<p class="hint" id="menuHint">
+				Prototype natif C++ (GUILuantiPlusMenu) : fond photo en zoom lent, titres des sections
+				à gauche sans cadre, contenu à droite, fondu au changement de section. Cliquez les titres.
+			</p>
+		</section>
+
+		<!-- ============================== PAUSE ============================== -->
+		<section class="view" id="pauseView">
+			<div class="stage-frame game-frame">
+				<div class="game-stage" id="pauseStage">
+					<img class="world" src="assets/world.jpg" alt="">
+					<div class="pause-veil"></div>
+					<div class="pause-root" id="pauseRoot"></div>
+				</div>
+			</div>
+			<p class="hint">
+				Menu pause natif C++ (GameFormSpec::showPauseMenu) : titre et boutons à gauche,
+				cartes « Game info » et « Touch controls » à droite, même palette monochrome.
+			</p>
+		</section>
+
+		<!-- ============================== CHARGEMENT ============================== -->
+		<section class="view" id="loadingView">
+			<div class="stage-frame loading-frame">
+				<div class="loading-stage" id="loadingStage">
+					<img class="loading-bg" id="loadingBg" src="../../textures/base/pack/lp_shot_1.jpg" alt="">
+					<div class="loading-veil"></div>
+					<div class="loading-top"></div>
+					<div class="loading-bottom"></div>
+					<div class="loading-brandblock">
+						<img class="loading-logo" src="../../textures/base/pack/lp_logo.png" alt="">
+						<div>
+							<div class="loading-brand">LuaCraft</div>
+							<div class="loading-sub">ANDROID CLIENT</div>
+						</div>
+					</div>
+					<div class="loading-credit" id="loadingCredit">Perttu Ahola / Minetest developers - CC BY-SA 3.0 - Wikimedia Commons</div>
+					<div class="loading-status">Media - 56%</div>
+					<div class="loading-bar"><div class="loading-fill"></div><div class="loading-knob"></div></div>
+				</div>
+			</div>
+			<p class="hint">
+				Écran de chargement natif C++ : fond du menu en zoom lent (24 s), logo et « LuaCraft »
+				en haut à gauche, étape en cours en bas à droite, crédit en bas à gauche, barre de progression en bas.
+			</p>
+		</section>
+
+		<!-- ============================== EN JEU ============================== -->
+		<section class="view" id="gameView">
+			<div class="stage-frame game-frame">
+				<div class="game-stage" id="gameStage">
+					<img class="world" src="assets/world.jpg" alt="">
+					<div class="hud-layer">
+						<div class="hud-crosshair"></div>
+						<div class="hud-hearts">
+							<span></span><span></span><span></span><span></span><span></span>
+							<span></span><span></span><span></span><span></span><span></span>
+						</div>
+						<div class="hud-hotbar">
+							<i></i><i class="active"></i><i></i><i></i><i></i><i></i><i></i><i></i>
+						</div>
+					</div>
+					<div class="touch-layer" id="gameTouchLayer"></div>
+					<div class="touch-readout" id="gameReadout">Touchez le monde : tap court = placer · maintien ≥ 500 ms = creuser</div>
+				</div>
+			</div>
+			<div class="legend">
+				<span><b>Joystick fixe</b> 4×bs, centre (2.5bs, H−2.5bs), knob 1.5×bs, 8 directions digitales, aux1 au-delà de 1.5bs</span>
+				<span><b>Haut</b> pause · minimap · portée · caméra (4 carrés bs) puis chat et menu 1.25×bs</span>
+				<span><b>Droite</b> jeter (bs) · <b>bas droite</b> A 1.5×bs, saut 1.5×bs, accroupi 1.68×0.75bs, inventaire 1.7×1.5bs</span>
+				<span><b>Comportement</b> glisser hors d'un bouton le relâche · répétition toutes les 1 s · tap/tenir sur le monde</span>
+			</div>
+		</section>
+
+		<!-- ============================== COMPARAISON ============================== -->
+		<section class="view" id="compareView">
+			<div class="compare-grid">
+				<div class="compare-col">
+					<div class="compare-head">
+						<span class="compare-title">Garud Client 2.0.8</span>
+						<span class="compare-sub">capture de référence · 1440×720</span>
+					</div>
+					<div class="compare-frame">
+						<img src="assets/garud-showcase.png" alt="Contrôles tactiles de Garud Client">
+					</div>
+				</div>
+				<div class="compare-col">
+					<div class="compare-head">
+						<span class="compare-title">LuaCraft (portage)</span>
+						<span class="compare-sub">mêmes rects getButtonRect() · 1440×720, bs = 74 px</span>
+					</div>
+					<div class="compare-frame game-stage" id="compareStage">
+						<img class="world" src="assets/world.jpg" alt="">
+						<div class="hud-layer">
+							<div class="hud-crosshair"></div>
+							<div class="hud-hearts">
+								<span></span><span></span><span></span><span></span><span></span>
+								<span></span><span></span><span></span><span></span><span></span>
+							</div>
+							<div class="hud-hotbar">
+								<i></i><i class="active"></i><i></i><i></i><i></i><i></i><i></i><i></i>
+							</div>
+						</div>
+						<div class="touch-layer" id="compareTouchLayer"></div>
+					</div>
+				</div>
+			</div>
+			<div class="legend compare-legend">
+				<span><b>Identique</b> positions, tailles et textures des boutons, joystick, chat, menu, jeter, A, saut, accroupi, inventaire</span>
+				<span><b>Volontairement absent</b> les modules de triche et les overlays de triche de Garud ne sont pas repris</span>
+				<span><b>LuaCraft uniquement</b> le bouton menu (hamburger) ouvre les contrôles supplémentaires : zoom, vol, rapide, noclip, debug, chat</span>
+			</div>
+		</section>
+	</main>
+
+	<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+	<script src="formspecs.js"></script>
+	<script src="app.js"></script>
+	<script src="native.js"></script>
+</body>
+</html>
