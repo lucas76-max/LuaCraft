@@ -7,35 +7,42 @@ android {
 		minSdkVersion 21
 		compileSdk = 36
 		targetSdkVersion 36
-		versionName "${versionMajor}.${versionMinor}.${versionPatch}"
-		versionCode versionMajor * 1000000 + versionMinor * 10000 + versionPatch * 100 + versionBuild
+		versionName "${appVersionName}"
+		versionCode appVersionCode
 	}
 
 	buildFeatures {
 		buildConfig true
 	}
 
-	// load properties
+	// load properties (keystore.properties is the LuaCraft release key, local.properties overrides it)
 	Properties props = new Properties()
+	def keystorePropfile = rootProject.file('keystore.properties')
+	if (keystorePropfile.exists())
+		props.load(new FileInputStream(keystorePropfile))
 	def propfile = file('../local.properties')
 	if (propfile.exists())
 		props.load(new FileInputStream(propfile))
 
-	if (props.getProperty('keystore') != null) {
+	def hasReleaseKey = props.getProperty('keystore') != null
+	if (hasReleaseKey) {
 		signingConfigs {
 			release {
-				storeFile file(props['keystore'])
+				storeFile rootProject.file(props['keystore'])
 				storePassword props['keystore.password']
 				keyAlias props['key']
 				keyPassword props['key.password']
 			}
 		}
+	}
 
-		buildTypes {
-			release {
-				minifyEnabled true
+	buildTypes {
+		release {
+			// No code shrinking: the native engine calls Java methods by name.
+			minifyEnabled false
+			shrinkResources false
+			if (hasReleaseKey)
 				signingConfig signingConfigs.release
-			}
 		}
 	}
 

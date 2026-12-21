@@ -35,11 +35,11 @@ android {
 	}
 
 	buildTypes {
-		release {
-			ndk {
-				debugSymbolLevel 'FULL'
+					release {
+				ndk {
+					debugSymbolLevel 'NONE'
+				}
 			}
-		}
 	}
 	namespace 'net.minetest'
 }
