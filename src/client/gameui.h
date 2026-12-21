@@ -45,6 +45,7 @@ public:
 		bool show_hud = true;
 		bool show_minimal_debug = false;
 		bool show_basic_debug = false;
+		bool show_fps_only = false;
 		bool show_profiler_graph = false;
 	};
 

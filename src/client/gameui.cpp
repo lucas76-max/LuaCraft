@@ -115,8 +115,18 @@ void GameUI::update(const RunStats &stats, Client *client, MapDrawControl *draw_
 		minimal_debug_height = m_guitext->getTextHeight();
 	}
 
+	// LuaCraft: FPS only debug mode (no other debug info).
+	if (m_flags.show_fps_only) {
+		const u16 fps = 1.0f / stats.dtime_jitter.avg;
+		std::wostringstream os;
+		os << L"FPS: " << fps;
+		m_guitext->setRelativePosition(core::rect<s32>(5, 5, screensize.X, screensize.Y));
+		setStaticText(m_guitext, os.str());
+		minimal_debug_height = m_guitext->getTextHeight();
+	}
+
 	// Finally set the guitext visible depending on the flag
-	m_guitext->setVisible(m_flags.show_minimal_debug);
+	m_guitext->setVisible(m_flags.show_minimal_debug || m_flags.show_fps_only);
 
 	// Basic debug text also shows info that might give a gameplay advantage
 	if (m_flags.show_basic_debug) {
@@ -199,7 +209,7 @@ void GameUI::updateChatSize()
 	// Update gui element size and position
 	s32 chat_y = 5;
 
-	if (m_flags.show_minimal_debug)
+	if (m_flags.show_minimal_debug || m_flags.show_fps_only)
 		chat_y += m_guitext->getTextHeight();
 	if (m_flags.show_basic_debug)
 		chat_y += m_guitext2->getTextHeight();

@@ -1831,6 +1831,7 @@ void Game::toggleDebug()
 	// 2x toggle: Debug text with profiler graph
 	// 3x toggle: Debug text and wireframe (needs "debug" priv)
 	// 4x toggle: Debug text and bbox (needs "debug" priv)
+	// 5x toggle: FPS only (LuaCraft)
 	//
 	// The debug text can be in 2 modes: minimal and basic.
 	// * Minimal: Only technical client info that not gameplay-relevant
@@ -1839,12 +1840,14 @@ void Game::toggleDebug()
 	// otherwise the Minimal mode is used.
 
 	auto &state = m_flags.debug_state;
-	state = (state + 1) % 5;
-	if (state >= 3 && !has_debug)
-		state = 0;
+	state = (state + 1) % 6;
+	if ((state == 3 || state == 4) && !has_debug)
+		state = 5; // skip privileged modes, go to FPS only
 
-	m_game_ui->m_flags.show_minimal_debug = state > 0;
-	m_game_ui->m_flags.show_basic_debug = state > 0 && has_basic_debug;
+	const bool text_state = state == 1 || state == 2;
+	m_game_ui->m_flags.show_minimal_debug = text_state;
+	m_game_ui->m_flags.show_basic_debug = text_state && has_basic_debug;
+	m_game_ui->m_flags.show_fps_only = state == 5;
 	m_game_ui->m_flags.show_profiler_graph = state == 2;
 	draw_control->show_wireframe = state == 3;
 	smgr->setGlobalDebugData(state == 4 ? bbox_debug_flag : 0,
@@ -1861,6 +1864,8 @@ void Game::toggleDebug()
 			m_game_ui->showTranslatedStatusText("Wireframe shown");
 	} else if (state == 4) {
 		m_game_ui->showTranslatedStatusText("Bounding boxes shown");
+	} else if (state == 5) {
+		m_game_ui->showTranslatedStatusText("FPS only shown");
 	} else {
 		m_game_ui->showTranslatedStatusText("All debug info hidden");
 	}
