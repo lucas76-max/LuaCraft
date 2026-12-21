@@ -74,7 +74,7 @@ GUILuaCraftPauseMenu::GUILuaCraftPauseMenu(gui::IGUIEnvironment *env,
 		gui::IGUIElement *parent, s32 id, IMenuManager *menumgr,
 		bool simple_singleplayer, const std::string &mode_text,
 		std::function<void()> on_close) :
-	GUIModalMenu(env, parent, id, menumgr),
+	GUIModalMenu(env, parent, id, menumgr, false),
 	m_on_close(std::move(on_close)),
 	m_mode_text(mode_text),
 	m_open_ms(porting::getTimeMs())
@@ -91,6 +91,14 @@ GUILuaCraftPauseMenu::~GUILuaCraftPauseMenu()
 {
 	if (m_on_close)
 		m_on_close();
+}
+
+void GUILuaCraftPauseMenu::regenerateGui(v2u32 screensize)
+{
+	// Cover the whole screen so that Irrlicht hit-testing (used to route touch
+	// and mouse input) finds this menu and not the game below it.
+	DesiredRect = core::rect<s32>(0, 0, (s32)screensize.X, (s32)screensize.Y);
+	recalculateAbsolutePosition(false);
 }
 
 void GUILuaCraftPauseMenu::handleItem(const std::string &id)
@@ -152,21 +160,21 @@ void GUILuaCraftPauseMenu::drawMenu()
 	const s32 tx = (s32)(0.86f * u);
 	const s32 oyf = oy;
 	const u32 header_a = (u32)std::round(255.0f * fade_in);
-	drawString(driver, "LUACRAFT", tx, oyf + (s32)(1.20f * u),
-			fontPx(u, 0.66f), true, video::SColor(header_a, 154, 154, 154));
+	drawString(driver, "LUACRAFT", tx, oyf + (s32)(1.16f * u),
+			fontPx(u, 0.78f), true, video::SColor(header_a, 154, 154, 154));
 	drawString(driver, strgettext("Game paused"), tx - (s32)(0.04f * u),
-			oyf + (s32)(1.56f * u), fontPx(u, 2.0f), true,
+			oyf + (s32)(1.52f * u), fontPx(u, 2.12f), true,
 			video::SColor(header_a, 255, 255, 255));
-	drawString(driver, m_mode_text, tx, oyf + (s32)(2.54f * u),
-			fontPx(u, 0.82f), false, video::SColor(header_a, 154, 154, 154));
+	drawString(driver, m_mode_text, tx, oyf + (s32)(2.56f * u),
+			fontPx(u, 0.96f), false, video::SColor(header_a, 164, 164, 164));
 	driver->draw2DRectangle(video::SColor((u32)std::round(190.0f * fade_in), 30, 30, 30),
 			core::rect<s32>(tx, oyf + (s32)(3.08f * u),
 				(s32)(4.70f * u), oyf + (s32)(3.08f * u) + 1));
 
 	// Text actions on the left, staggered slide-in animation.
 	m_item_rects.assign(m_items.size(), core::rect<s32>());
-	const f32 first_y = 3.46f * u;
-	const f32 step = 1.04f * u;
+	const f32 first_y = 3.50f * u;
+	const f32 step = 1.16f * u;
 	const s32 bar_w = std::max<s32>(3, (s32)(0.06f * u));
 	for (size_t i = 0; i < m_items.size(); i++) {
 		const Item &item = m_items[i];
@@ -180,27 +188,28 @@ void GUILuaCraftPauseMenu::drawMenu()
 		const s32 y = oyf + (s32)(first_y + (f32)i * step);
 		const s32 x = tx + dx;
 
-		const unsigned int w = textWidth(item.label, fontPx(u, 1.34f), true);
-		core::rect<s32> hit((s32)(0.50f * u), y - (s32)(0.08f * u),
-				x + (s32)w + (s32)(0.45f * u), y + (s32)(0.78f * u));
+		const unsigned int item_px = fontPx(u, 1.56f);
+		const unsigned int w = textWidth(item.label, item_px, true);
+		core::rect<s32> hit((s32)(0.50f * u), y - (s32)(0.06f * u),
+				x + (s32)w + (s32)(0.45f * u), y + (s32)(0.86f * u));
 		m_item_rects[i] = hit;
 
 		if (hovered || item.primary) {
 			driver->draw2DRectangle(video::SColor(alpha, 255, 255, 255),
 					core::rect<s32>((s32)(0.54f * u) + dx,
-						y + (s32)(0.08f * u),
+						y + (s32)(0.10f * u),
 						(s32)(0.54f * u) + dx + bar_w,
-						y + (s32)(0.66f * u)));
+						y + (s32)(0.66f * u) + (s32)(0.06f * u)));
 		}
 		video::SColor color = (hovered || item.primary) ?
 				video::SColor(alpha, 255, 255, 255) :
-				video::SColor(alpha, 164, 164, 164);
-		drawString(driver, item.label, x, y, fontPx(u, 1.34f), true, color);
+				video::SColor(alpha, 170, 170, 170);
+		drawString(driver, item.label, x, y, item_px, true, color);
 	}
 
 	drawString(driver, "LuaCraft  -  Luanti 5.18.1",
-			tx, oyf + (s32)(9.52f * u), fontPx(u, 0.58f), false,
-			video::SColor((u32)std::round(150.0f * fade_in), 110, 110, 110));
+			tx, oyf + (s32)(9.56f * u), fontPx(u, 0.68f), false,
+			video::SColor((u32)std::round(160.0f * fade_in), 118, 118, 118));
 }
 
 bool GUILuaCraftPauseMenu::OnEvent(const SEvent &event)

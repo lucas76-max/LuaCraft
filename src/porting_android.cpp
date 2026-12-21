@@ -67,10 +67,15 @@ void osSpecificInit()
 	activity = (jobject)SDL_AndroidGetActivity();
 	activityClass = jnienv->GetObjectClass(activity);
 
-	// Set default language
+	// Set default language. LANGUAGE overrides the C locale for gettext, so
+	// translations also work when setlocale() cannot select the locale.
 	auto lang = getLanguageAndroid();
-	unsetenv("LANGUAGE");
-	setenv("LANG", lang.c_str(), 1);
+	if (!lang.empty()) {
+		setenv("LANG", lang.c_str(), 1);
+		setenv("LANGUAGE", lang.c_str(), 1);
+	} else {
+		unsetenv("LANGUAGE");
+	}
 
 #ifdef GPROF
 	// in the start-up code

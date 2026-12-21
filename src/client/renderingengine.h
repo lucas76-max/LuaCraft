@@ -184,4 +184,7 @@ private:
 	u64 m_load_session_start_ms = 0;
 	u64 m_load_bg_last_switch_ms = 0;
 	bool m_load_session_active = false;
+	bool m_load_session_done = false;
+	float m_load_eta_shown = -1.0f;
+	std::vector<std::pair<u64, float>> m_load_samples;
 };

@@ -216,6 +216,9 @@ void init_gettext(const char *path, const std::string &configured_language,
 	assert(tdomain);
 	if (tdomain)
 		bind_textdomain_codeset(tdomain, "UTF-8");
+#else
+	// Always output UTF-8, even when the C locale is not UTF-8 (Android).
+	bind_textdomain_codeset(name.c_str(), "UTF-8");
 #endif
 
 #else

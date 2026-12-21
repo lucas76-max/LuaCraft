@@ -297,7 +297,7 @@ end
 --- Small uppercase section label.
 function lp_theme.micro(x, y, text, opts)
 	opts = opts or {}
-	opts.size = opts.size or "*0.66"
+	opts.size = opts.size or "*0.78"
 	opts.bold = true
 	opts.color = opts.color or lp_theme.C.muted
 	return lp_theme.label(x, y, string.upper(text), opts)
@@ -309,7 +309,7 @@ function lp_theme.heading(title, subtitle)
 		{ size = "*2.0", bold = true, color = lp_theme.C.title })
 	if subtitle and subtitle ~= "" then
 		out = out .. lp_theme.label(0.02, 0.82, subtitle,
-			{ size = "*0.84", color = lp_theme.C.muted })
+			{ size = "*0.94", color = lp_theme.C.muted })
 	end
 	out = out .. lp_theme.line(0, 1.32, lp_theme.CONTENT_W)
 	return out
@@ -321,7 +321,7 @@ function lp_theme.field(x, y, w, name, label, default, is_pwd)
 	local out = ""
 	if label and label ~= "" then
 		out = out .. lp_theme.label(x + 0.02, y - 0.27, label,
-			{ size = "*0.66", bold = true, color = lp_theme.C.muted })
+			{ size = "*0.78", bold = true, color = lp_theme.C.muted })
 	end
 	out = out .. "background9[" .. lp_theme.rect(x, y, w, 0.6) .. ";" ..
 		lp_theme.tex("lp_field.png") .. ";false;12]"
@@ -349,7 +349,7 @@ end
 --- Search/text field with a rounded monochrome background.
 function lp_theme.search_field(x, y, w, h, name, value)
 	local out = "style[" .. name .. ";border=false;bgcolor=#00000000;textcolor=" ..
-		lp_theme.C.title .. ";font_size=*1.0]" ..
+		lp_theme.C.title .. ";font_size=*1.08]" ..
 		"background9[" .. lp_theme.rect(x, y, w, h) .. ";" ..
 		lp_theme.tex("lp_field.png") .. ";false;12]" ..
 		"field[" .. lp_theme.rect(x + 0.16, y + 0.08, w - 0.32, h - 0.16) ..
@@ -371,8 +371,8 @@ function lp_theme.button_type_style(kind)
 	return "style_type[button;bgimg=" .. lp_theme.tex(p[1]) ..
 		";bgimg_hovered=" .. lp_theme.tex(p[2]) ..
 		";bgimg_pressed=" .. lp_theme.tex(p[3]) ..
-		";bgimg_middle=10;textcolor=" .. p[4] .. p[5] ..
-		";border=false;font_size=*0.95]"
+				";bgimg_middle=10;textcolor=" .. p[4] .. p[5] ..
+			";border=false;font_size=*1.04]"
 end
 
 --- New-style full-screen dialog body: colour screenshot, dark veil and
@@ -386,16 +386,16 @@ function lp_theme.dialog_body(w, h)
 		"image[0,0;" .. lp_theme.n(w) .. "," .. lp_theme.n(h) .. ";" ..
 			lp_theme.esc(defaulttexturedir .. bg.file) .. "]",
 		"box[0,0;" .. lp_theme.n(w) .. "," .. lp_theme.n(h) .. ";#050505C4]",
-		"style_type[label;textcolor=" .. C.text .. ";font_size=*1.05]",
+		"style_type[label;textcolor=" .. C.text .. ";font_size=*1.15]",
 		"style_type[field;border=false;bgcolor=" .. C.field ..
-			";textcolor=" .. C.title .. ";font_size=*1.0]",
+			";textcolor=" .. C.title .. ";font_size=*1.08]",
 		"style_type[pwdfield;border=false;bgcolor=" .. C.field ..
-			";textcolor=" .. C.title .. "]",
+			";textcolor=" .. C.title .. ";font_size=*1.08]",
 		"style_type[textarea;border=false;bgcolor=" .. C.field ..
-			";textcolor=" .. C.title .. "]",
-		"style_type[checkbox;textcolor=" .. C.text .. ";font_size=*1.0]",
-		"style_type[hypertext;textcolor=" .. C.text .. ";font_size=*0.95]",
-		"style_type[table;font_size=*0.95]",
+			";textcolor=" .. C.title .. ";font_size=*1.08]",
+		"style_type[checkbox;textcolor=" .. C.text .. ";font_size=*1.08]",
+		"style_type[hypertext;textcolor=" .. C.text .. ";font_size=*1.05]",
+		"style_type[table;font_size=*1.02]",
 		lp_theme.button_type_style("ghost"),
 		"style_type[image_button;border=false]",
 	})
@@ -410,7 +410,7 @@ function lp_theme.global_styles()
 		"style_type[button:hovered;bgimg=", t("lp_btn_hover.png"), "]",
 		"style_type[button:pressed;bgimg=", t("lp_btn_pressed.png"), "]",
 		"style_type[field,pwdfield,textarea;border=false;textcolor=",
-			lp_theme.C.text, ";font_size=*0.95]",
+			lp_theme.C.text, ";font_size=*1.05]",
 		"style_type[label;textcolor=", lp_theme.C.text, "]",
 	})
 end

@@ -17,6 +17,7 @@
 #include "guiScrollBar.h"
 #include <IOSOperator.h>
 #include <IVideoDriver.h>
+#include <cmath>
 #include <string>
 
 /// Scrollbars use integers, hence give enough room to interpolate for smooth scrolling.
@@ -701,6 +702,45 @@ bool GUIChatConsole::OnEvent(const SEvent& event)
 						prompt.input(utf8_to_wide(text));
 				}
 			}
+		}
+	}
+	else if (event.EventType == EET_TOUCH_INPUT_EVENT)
+	{
+		const auto &te = event.TouchInput;
+		if (te.Event == ETIE_PRESSED_DOWN) {
+			m_touch_dragging = true;
+			m_touch_moved = false;
+			m_touch_last_y = te.Y;
+			m_touch_scroll_accum = 0.0f;
+			return true;
+		} else if (te.Event == ETIE_MOVED && m_touch_dragging) {
+			const f32 dy = (f32)(te.Y - m_touch_last_y);
+			m_touch_last_y = te.Y;
+			m_touch_scroll_accum += dy;
+			const f32 line_h = std::max<f32>(1.0f, (f32)m_fontsize.Y);
+			if (std::fabs(dy) > line_h * 0.35f)
+				m_touch_moved = true;
+			// Drag the history down to read older messages, up to return.
+			while (m_touch_scroll_accum >= line_h) {
+				m_chat_backend->scroll(-1);
+				m_touch_scroll_accum -= line_h;
+				m_touch_moved = true;
+			}
+			while (m_touch_scroll_accum <= -line_h) {
+				m_chat_backend->scroll(1);
+				m_touch_scroll_accum += line_h;
+				m_touch_moved = true;
+			}
+			return true;
+		} else if (te.Event == ETIE_LEFT_UP && m_touch_dragging) {
+			m_touch_dragging = false;
+			// A tap below the console closes it.
+			if (!m_touch_moved && te.Y > m_height) {
+				closeConsoleAtOnce();
+				m_close_on_enter = false;
+				m_open_inhibited = 1;
+			}
+			return true;
 		}
 	}
 	else if(event.EventType == EET_STRING_INPUT_EVENT)

@@ -576,6 +576,18 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable)
 				core::rect<s32> rect(0, 0, dstsize.X, dstsize.Y);
 				rect += pos + offset + v2s32(e->offset.X * m_scale_factor,
 				                             e->offset.Y * m_scale_factor);
+				// LuaCraft: keep the minimap clear of the touch buttons on the right
+				// edge (chat and menu buttons sit in the top-right corner).
+				if (g_touchcontrols) {
+					const s32 bs = ButtonLayout::getButtonSize(m_screensize);
+					const s32 right_limit = (s32)m_screensize.X -
+							s32(std::ceil(1.35f * bs));
+					if (rect.LowerRightCorner.X > right_limit) {
+						rect += v2s32(right_limit - rect.LowerRightCorner.X, 0);
+						if (rect.UpperLeftCorner.X < 0)
+							rect += v2s32(-rect.UpperLeftCorner.X, 0);
+					}
+				}
 				client->getMinimap()->drawMinimap(rect);
 				break; }
 			case HUD_ELEM_HOTBAR: {

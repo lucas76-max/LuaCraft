@@ -143,7 +143,7 @@ local function get_formspec(tabview, name, tabdata)
 	add("tooltip[btn_mp_refresh;" .. fgettext("Refresh") .. "]")
 
 	-- Server table
-	add("style_type[table;font_size=*0.84]")
+	add("style_type[table;font_size=*0.92]")
 	add("tableoptions[background=#0D0D0D;border=false;highlight=#1F1F1F;" ..
 		"highlight_text=#FFFFFF;color=#CFCFCF]")
 	add("tablecolumns[" ..
@@ -239,7 +239,7 @@ local function get_formspec(tabview, name, tabdata)
 	add(lp.btn_style("btn_mp_login", "primary"))
 	if core.settings:get_bool("enable_split_login_register") then
 		-- TRANSLATORS: Register an account on a server
-		add(lp.btn_style("btn_mp_register", "ghost", ";font_size=*0.9"))
+		add(lp.btn_style("btn_mp_register", "ghost", ";font_size=*0.96"))
 		add("button[" .. lp.rect(8.28, login_y, 1.98, 0.58) .. ";btn_mp_register;" ..
 			fgettext("Register") .. "]")
 		add("button[" .. lp.rect(10.4, login_y, 1.98, 0.58) .. ";btn_mp_login;" ..
@@ -306,12 +306,12 @@ local function get_formspec(tabview, name, tabdata)
 
 	add(lp.bg(8.28, 6.3, 4.14, 1.46, "dark"))
 	if selected_server and selected_server.description then
-		add("style_type[textarea;valign=top;font_size=*0.8;textcolor=#B8B8B8]")
+		add("style_type[textarea;valign=top;font_size=*0.88;textcolor=#B8B8B8]")
 		add("textarea[8.42,6.38;3.86,1.3;;;" ..
 			lp.esc(selected_server.description) .. "]")
 	else
 		add(lp.label(8.42, 6.75, fgettext("Select a server to see its details."),
-			{ w = 3.86, h = 0.6, align = "center", size = "*0.84", color = C.faint }))
+			{ w = 3.86, h = 0.6, align = "center", size = "*0.90", color = C.faint }))
 	end
 
 	return table.concat(fs)

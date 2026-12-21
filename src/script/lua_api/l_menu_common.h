@@ -16,6 +16,7 @@ private:
 	static int l_irrlicht_device_supports_touch(lua_State *L);
 	static int l_normalize_keycode(lua_State *L);
 	static int l_get_key_description(lua_State *L);
+	static int l_reload_language(lua_State *L);
 
 public:
 	static void Initialize(lua_State *L, int top);

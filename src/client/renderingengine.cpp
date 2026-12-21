@@ -292,6 +292,9 @@ bool RenderingEngine::setWindowIcon()
 	"LuaCraft" at the top left, the current loading step and progress at the
 	bottom right, and the credit of the displayed image at the bottom left.
 */
+// LuaCraft: duration of the last complete loading, used as an ETA prior.
+static float g_lp_load_last_total = 0.0f;
+
 void RenderingEngine::draw_load_screen(const std::wstring &text,
 		gui::IGUIEnvironment *guienv, ITextureSource *tsrc, float dtime,
 		int percent, float *indef_pos, const std::wstring &bottom_text)
@@ -309,13 +312,31 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 
 	const u64 now_ms = porting::getTimeMs();
 	const u64 prev_ms = m_load_session_last_ms;
-	const bool new_session = !m_load_session_active ||
-			prev_ms == 0 || (now_ms - prev_ms) > 2500;
+	const int raw_percent = rangelim(percent, 0, 100);
+	// A new session starts on first use, or when a finished session is
+	// followed by a new load (percent drops below 100 again).
+	bool new_session = !m_load_session_active;
+	if (m_load_session_active && m_load_session_done && raw_percent < 100)
+		new_session = true;
+	// A gap of more than 15 s means the previous session was abandoned.
+	if (m_load_session_active && !new_session && prev_ms != 0 &&
+			(now_ms - prev_ms) > 15000) {
+		new_session = true;
+		if (!m_load_session_done) {
+			// Keep the visible bar on a stall, but restart the estimate.
+			new_session = false;
+			m_load_session_start_ms = now_ms;
+			m_load_samples.clear();
+		}
+	}
 	if (new_session) {
 		m_load_session_active = true;
+		m_load_session_done = false;
 		m_load_session_start_ms = now_ms;
 		m_load_screen_time = 0.0f;
 		m_load_shown_percent = 0.0f;
+		m_load_eta_shown = -1.0f;
+		m_load_samples.clear();
 		u32 seed = (u32)(now_ms ^ (now_ms >> 17) ^ ((u64)(uintptr_t)this));
 		seed = seed * 2654435761u + 1u;
 		int first_idx = -1;
@@ -334,8 +355,8 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 			0.0f, 0.25f) : 0.0f;
 	m_load_session_last_ms = now_ms;
 
-	// Change the background every 6 seconds during loading, never the same twice.
-	if (now_ms - m_load_bg_last_switch_ms > 6000) {
+	// Change the background every 18 seconds during loading, never the same twice.
+	if (now_ms - m_load_bg_last_switch_ms > 18000) {
 		static u32 rng = 0;
 		rng = rng * 1664525u + 1013904223u + (u32)(now_ms >> 3);
 		int idx = (m_load_bg_index + 1 + (int)(rng % (bg_count - 1))) % (int)bg_count;
@@ -414,6 +435,72 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	m_load_shown_percent = rangelim(m_load_shown_percent, 0.0f, 100.0f);
 	const int shown_percent = rangelim((int)std::lround(m_load_shown_percent), 0, 100);
 
+	// Remaining time estimate (only when the progress is determinate).
+	float eta_secs = -1.0f;
+	if (!indef_pos) {
+		if (target_percent >= 100) {
+			if (!m_load_session_done) {
+				m_load_session_done = true;
+				const float total = (float)(now_ms - m_load_session_start_ms) / 1000.0f;
+				if (total >= 2.0f && total <= 600.0f) {
+					g_lp_load_last_total = total;
+					g_settings->setFloat("lp_load_last_secs", total);
+				}
+			}
+		} else if (!m_load_session_done) {
+			const float eta_target = visual;
+			if (m_load_samples.empty() ||
+					now_ms - m_load_samples.back().first >= 200 ||
+					eta_target < m_load_samples.back().second - 0.01f)
+				m_load_samples.emplace_back(now_ms, eta_target);
+			while (m_load_samples.size() > 2 &&
+					now_ms - m_load_samples.front().first > 12000)
+				m_load_samples.erase(m_load_samples.begin());
+
+			float last_total = 18.0f;
+			if (g_lp_load_last_total >= 6.0f && g_lp_load_last_total <= 120.0f)
+				last_total = g_lp_load_last_total;
+			else {
+				float stored = 0.0f;
+				if (g_settings->getFloatNoEx("lp_load_last_secs", stored) &&
+						stored >= 6.0f && stored <= 120.0f)
+					last_total = stored;
+			}
+			const float prior_rem = last_total *
+					std::max(0.0f, (100.0f - eta_target) / 100.0f);
+			float rem = prior_rem;
+			if (m_load_samples.size() >= 2) {
+				const auto &last = m_load_samples.back();
+				size_t best = 0;
+				for (size_t i = 0; i < m_load_samples.size(); i++) {
+					if (m_load_samples[i].first + 2000 <= last.first) {
+						best = i;
+						break;
+					}
+				}
+				const auto &first = m_load_samples[best];
+				const u64 dt_ms = last.first - first.first;
+				const float dp = last.second - first.second;
+				if (dt_ms >= 1500 && dp >= 3.0f) {
+					const float rate = dp / ((float)dt_ms / 1000.0f);
+					if (rate > 0.05f) {
+						const float rate_rem = std::max(0.0f,
+								(100.0f - last.second) / rate);
+						const float w_rate = std::clamp((float)dt_ms / 8000.0f,
+								0.25f, 0.70f);
+						rem = w_rate * rate_rem + (1.0f - w_rate) * prior_rem;
+					}
+				}
+			}
+			if (m_load_eta_shown < 0.0f)
+				m_load_eta_shown = rem;
+			else
+				m_load_eta_shown += (rem - m_load_eta_shown) *
+						std::clamp(real_dt * 2.5f, 0.0f, 1.0f);
+			eta_secs = m_load_eta_shown;
+		}
+	}
+
 	std::wstring step = text;
 	while (!step.empty() && (step.back() == L'.' || step.back() == L' '))
 		step.pop_back();
@@ -428,6 +515,29 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	if (!step.empty())
 		status << step << L" - ";
 	status << shown_percent << L"%";
+	if (!m_load_session_done && eta_secs >= 0.0f) {
+		float secs = std::clamp(eta_secs, 5.0f, 3600.0f);
+		int s;
+		if (secs < 10.0f)
+			s = (int)std::lround(secs);
+		else if (secs < 60.0f)
+			s = (int)(std::lround(secs / 5.0f) * 5.0f);
+		else
+			s = (int)(std::lround(secs / 10.0f) * 10.0f);
+		status << L" - ~";
+		if (s < 60) {
+			status << s << L" s";
+		} else {
+			int m = s / 60, r = s % 60;
+			if (r >= 50) {
+				m++;
+				r = 0;
+			}
+			status << m << L" min";
+			if (r > 0)
+				status << L" " << r << L" s";
+		}
+	}
 
 	const s32 W = (s32)screensize.X;
 	const s32 H = (s32)screensize.Y;
@@ -539,15 +649,40 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	// Bottom texts sit above the progress bar.
 	const s32 text_bottom = H - pad - bar_h - (s32)(H * 0.012f);
 
-	// Bottom-left: image credit (or bottom_text when given).
-	const std::wstring credit = bottom_text.empty() ?
-			utf8_to_wide(shots.creditLine(m_load_bg_actual)) : bottom_text;
+	// Bottom-left: image credit, always visible.
+	const std::wstring credit = utf8_to_wide(shots.creditLine(m_load_bg_actual));
+	s32 credit_top = text_bottom;
 	if (credit_font) {
 		const core::dimension2d<u32> dim =
 				credit_font->getDimension(credit.c_str());
-		draw_text(credit_font, credit, pad,
-				text_bottom - (s32)dim.Height,
-				video::SColor(255, 190, 190, 190));
+		credit_top = text_bottom - (s32)dim.Height;
+		draw_text(credit_font, credit, pad, credit_top,
+				video::SColor(255, 195, 195, 195));
+
+		// Download details (multi-line) sit just above the credit.
+		if (!bottom_text.empty()) {
+			std::vector<std::wstring> lines;
+			std::wstring cur;
+			for (wchar_t c : bottom_text) {
+				if (c == L'\n') {
+					if (!cur.empty())
+						lines.push_back(cur);
+					cur.clear();
+				} else {
+					cur.push_back(c);
+				}
+			}
+			if (!cur.empty())
+				lines.push_back(cur);
+			const s32 line_h = (s32)credit_font->getDimension(L"Ag").Height + 2;
+			s32 y = credit_top - (s32)(line_h * lines.size()) -
+					std::max<s32>(2, (s32)(H * 0.006f));
+			for (const auto &line : lines) {
+				draw_text(credit_font, line, pad, y,
+						video::SColor(255, 215, 215, 215));
+				y += line_h;
+			}
+		}
 	}
 
 	// Bottom-right: current loading step and progress.

@@ -45,9 +45,20 @@ const video::SColor COL_BTN_TEXT(255, 214, 214, 214);
 const video::SColor COL_ROW_SEL(44, 255, 255, 255);
 const video::SColor COL_ROW_LINE(255, 34, 34, 34);
 
+// Short helper: translate a native menu string.
+inline std::string T(const char *s)
+{
+	return strgettext(s);
+}
+
 unsigned int fontPx(f32 u, f32 mult)
 {
-	return (unsigned int)std::max(9.0f, u * 0.345f * mult);
+	// LuaCraft: make small UI text easier to read on phones, while leaving
+	// the large headings unchanged.
+	f32 boost = 1.0f;
+	if (mult < 1.2f)
+		boost = 1.0f + 0.30f * (1.2f - mult) / 1.2f + 0.04f;
+	return (unsigned int)std::max(9.0f, u * 0.345f * mult * boost);
 }
 
 // The font engine multiplies the requested size by the display density and
@@ -267,67 +278,67 @@ std::string toJson(const Json::Value &v)
 }
 
 struct SectionDef {
-	const char *title;
-	const char *heading;
-	const char *subtitle;
-	const char *card1_title;
-	std::vector<const char *> card1;
-	const char *card2_title;
-	std::vector<const char *> card2;
+	std::string title;
+	std::string heading;
+	std::string subtitle;
+	std::string card1_title;
+	std::vector<std::string> card1;
+	std::string card2_title;
+	std::vector<std::string> card2;
 	bool credits;
 };
 
-const std::vector<SectionDef> &sections()
+// Rebuilt on every call so the titles follow the selected language.
+std::vector<SectionDef> sections()
 {
-	static const std::vector<SectionDef> defs = {
+	return {
 		{
-			"Home",
+			T("Home"),
 			"LuaCraft",
-			"Android client for Luanti " VERSION_STRING,
-			"A new native interface",
+			T("Android client for Luanti") + " " VERSION_STRING,
+			T("A new native interface"),
 			{
-				"This main menu is drawn by the engine in C++, not by Lua formspecs.",
-				"Monochrome theme, background screenshots and smooth fade transitions.",
-				"The game, mods and in-game formspecs still use Lua.",
+				T("This main menu is drawn by the engine in C++, not by Lua formspecs."),
+				T("Monochrome theme, background screenshots and smooth fade transitions."),
+				T("The game, mods and in-game formspecs still use Lua."),
 			},
-			"Prototype",
+			T("Prototype"),
 			{
-				"Multiplayer, Solo & Hosting and Content & Mods now work natively.",
-				"Settings and the ContentDB browser open from here; the classic menu stays available.",
-				"The classic Lua menu stays available at any time.",
+				T("Multiplayer, Solo & Hosting and Content & Mods now work natively."),
+				T("Settings and the ContentDB browser open from here; the classic menu stays available."),
+				T("The classic Lua menu stays available at any time."),
 			},
 			false,
 		},
 		{
-			"Multiplayer",
-			"Multiplayer",
-			"Join public servers or connect directly by address.",
-			"", {}, nullptr, {}, false,
+			T("Multiplayer"),
+			T("Multiplayer"),
+			T("Join public servers or connect directly by address."),
+			"", {}, "", {}, false,
 		},
 		{
-			"Solo & Hosting",
-			"Solo & Hosting",
-			"Pick a world, adjust options and start or host a game.",
-			"", {}, nullptr, {}, false,
+			T("Solo & Hosting"),
+			T("Solo & Hosting"),
+			T("Pick a world, adjust options and start or host a game."),
+			"", {}, "", {}, false,
 		},
 		{
-			"Content & Mods",
-			"Content & Mods",
-			"Install games, mods and texture packs.",
-			"", {}, nullptr, {}, false,
+			T("Content & Mods"),
+			T("Content & Mods"),
+			T("Install games, mods and texture packs."),
+			"", {}, "", {}, false,
 		},
 		{
-			"About & Credits",
-			"About & Credits",
-			"Android client based on Luanti " VERSION_STRING ".",
-			"Background screenshots",
+			T("About & Credits"),
+			T("About & Credits"),
+			T("Android client based on Luanti") + " " VERSION_STRING ".",
+			T("Background screenshots"),
 			{},
-			nullptr,
+			"",
 			{},
 			true,
 		},
 	};
-	return defs;
 }
 
 } // anonymous namespace
@@ -450,7 +461,7 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 	const s32 cw = m_layout.content.getWidth();
 
 	const unsigned int bpx = fontPx(u, 0.96f);
-	s32 bw = (s32)textWidth("Open classic menu (temporary)", bpx, true) +
+	s32 bw = (s32)textWidth(T("Open classic menu (temporary)"), bpx, true) +
 			(s32)(0.9f * u);
 	bw = std::max<s32>(bw, (s32)(3.2f * u));
 	m_layout.classic = core::rect<s32>(cx, cy + (s32)(6.46f * u),
@@ -478,12 +489,12 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		const s32 bh = (s32)(0.70f * u);
 		const s32 by = m_layout.overlay.LowerRightCorner.Y - bh - (s32)(0.34f * u);
 		const std::string confirm_label =
-				(m_confirm == Confirm::DeleteWorld) ? "Delete" : "Uninstall";
+				(m_confirm == Confirm::DeleteWorld) ? T("Delete") : T("Uninstall");
 		const unsigned int fpx = fontPx(u, 0.90f);
 		const s32 w_confirm = std::max<s32>((s32)(2.0f * u),
 				(s32)textWidth(confirm_label, fpx, true) + (s32)(0.95f * u));
 		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
-				(s32)textWidth("Cancel", fpx, true) + (s32)(0.95f * u));
+				(s32)textWidth(T("Cancel"), fpx, true) + (s32)(0.95f * u));
 		s32 bx = m_layout.overlay.LowerRightCorner.X - (s32)(0.34f * u) -
 				w_confirm;
 		Button b;
@@ -494,7 +505,7 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		m_layout.buttons.push_back(b);
 		bx -= w_cancel + gap;
 		b.id = "ov_cancel";
-		b.label = "Cancel";
+		b.label = T("Cancel");
 		b.primary = false;
 		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
 		m_layout.buttons.push_back(b);
@@ -535,19 +546,19 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		const s32 by = ov.LowerRightCorner.Y - bh - (s32)(0.34f * u);
 		const unsigned int fpx = fontPx(u, 0.90f);
 		const s32 w_create = std::max<s32>((s32)(2.0f * u),
-				(s32)textWidth("Create", fpx, true) + (s32)(0.95f * u));
+				(s32)textWidth(T("Create"), fpx, true) + (s32)(0.95f * u));
 		const s32 w_cancel = std::max<s32>((s32)(2.0f * u),
-				(s32)textWidth("Cancel", fpx, true) + (s32)(0.95f * u));
+				(s32)textWidth(T("Cancel"), fpx, true) + (s32)(0.95f * u));
 		bx = ov.LowerRightCorner.X - (s32)(0.34f * u) - w_create;
 		b.id = "ov_create";
-		b.label = "Create";
+		b.label = T("Create");
 		b.primary = true;
 		b.small = false;
 		b.rect = core::rect<s32>(bx, by, bx + w_create, by + bh);
 		m_layout.buttons.push_back(b);
 		bx -= w_cancel + gap;
 		b.id = "ov_cancel";
-		b.label = "Cancel";
+		b.label = T("Cancel");
 		b.primary = false;
 		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
 		m_layout.buttons.push_back(b);
@@ -576,13 +587,13 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		const s32 bh = (s32)(0.70f * u);
 		m_layout.notice_y = by - (s32)(0.40f * u);
 		s32 bx = cx;
-		addButton("join", "Join", true, false, bx, by, bh, &bx);
+		addButton("join", T("Join"), true, false, bx, by, bh, &bx);
 		const bool is_fav = (m_sel_server >= 0 &&
 				m_sel_server < (int)m_servers.size()) ?
 				m_servers[m_sel_server].favorite : false;
-		addButton("favorite", is_fav ? "Remove favorite" : "Add favorite", false,
+		addButton("favorite", T(is_fav ? "Remove favorite" : "Add favorite"), false,
 				false, bx, by, bh, &bx);
-		addButton("refresh", "Refresh", false, false, bx, by, bh, &bx);
+		addButton("refresh", T("Refresh"), false, false, bx, by, bh, &bx);
 	} else if (m_section == 2) {
 		// Solo & Hosting: tall world list, fields, buttons.
 		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.28f * u), cx + cw,
@@ -606,19 +617,19 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		const s32 bh = (s32)(0.70f * u);
 		m_layout.notice_y = by - (s32)(0.40f * u);
 		s32 bx = cx;
-		addButton("play", "Play", true, false, bx, by, bh, &bx);
-		addButton("host", m_host ? "Host: ON" : "Host: OFF", false, false,
+		addButton("play", T("Play"), true, false, bx, by, bh, &bx);
+		addButton("host", T(m_host ? "Host: ON" : "Host: OFF"), false, false,
 				bx, by, bh, &bx);
-		addButton("newworld", "New world", false, false, bx, by, bh, &bx);
-		addButton("delete", "Delete", false, false, bx, by, bh, &bx);
+		addButton("newworld", T("New world"), false, false, bx, by, bh, &bx);
+		addButton("delete", T("Delete"), false, false, bx, by, bh, &bx);
 	} else if (m_section == 3) {
 		// Content & Mods: sub-tabs, list + details, action buttons.
 		const s32 py = cy + (s32)(1.22f * u);
 		const s32 ph = (s32)(0.46f * u);
 		s32 bx = cx;
-		addButton("sub_games", "Games", m_pkg_kind == 0, true, bx, py, ph, &bx);
-		addButton("sub_mods", "Mods", m_pkg_kind == 1, true, bx, py, ph, &bx);
-		addButton("sub_txps", "Texture packs", m_pkg_kind == 2, true, bx, py, ph, &bx);
+		addButton("sub_games", T("Games"), m_pkg_kind == 0, true, bx, py, ph, &bx);
+		addButton("sub_mods", T("Mods"), m_pkg_kind == 1, true, bx, py, ph, &bx);
+		addButton("sub_txps", T("Texture packs"), m_pkg_kind == 2, true, bx, py, ph, &bx);
 
 		const s32 top = cy + (s32)(1.80f * u);
 		const s32 bot = cy + (s32)(6.74f * u);
@@ -633,15 +644,15 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		const PkgEntry *sel = (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size()) ?
 				&m_pkgs[m_sel_pkg] : nullptr;
 		if (sel && m_pkg_kind == 2) {
-			addButton("txp_toggle", sel->enabled ? "Disable" : "Enable",
+			addButton("txp_toggle", T(sel->enabled ? "Disable" : "Enable"),
 					!sel->enabled, false, bx, by, bh, &bx);
 			if (sel->enabled && sel->order > 1)
-				addButton("txp_up", "Move up", false, false, bx, by, bh, &bx);
-			addButton("txp_down", "Move down", false, false, bx, by, bh, &bx);
+				addButton("txp_up", T("Move up"), false, false, bx, by, bh, &bx);
+			addButton("txp_down", T("Move down"), false, false, bx, by, bh, &bx);
 		}
-		addButton(sel ? "uninstall" : "uninstall_off", "Uninstall", false, false,
+		addButton(sel ? "uninstall" : "uninstall_off", T("Uninstall"), false, false,
 				bx, by, bh, &bx);
-		addButton("contentdb", "Browse ContentDB", true, false, bx, by, bh, &bx);
+		addButton("contentdb", T("Browse ContentDB"), true, false, bx, by, bh, &bx);
 	}
 }
 
@@ -694,7 +705,10 @@ void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 		m_bg_index = idx;
 		m_bg_last_switch_ms = now;
 	}
-	if (m_bg_change_pending || now - m_bg_last_switch_ms > 20000) {
+	// LuaCraft: never change the background twice in a row on fast section
+	// switches (debounce of 1.8 s).
+	const bool bg_wanted = m_bg_change_pending || now - m_bg_last_switch_ms > 20000;
+	if (bg_wanted && now - m_bg_last_switch_ms >= 1800) {
 		int idx = m_bg_index;
 		if (count > 1) {
 			u64 seed = now ^ (now >> 7) ^ ((u64)(uintptr_t)this << 3);
@@ -921,13 +935,15 @@ void GUILuantiPlusMenu::refreshData(bool initial)
 
 void GUILuantiPlusMenu::pollAsync(u64 now)
 {
-	if (m_section == 1 && now >= m_next_poll_ms) {
-		refreshOnline(false);
-		computeLayout(m_layout.screensize);
-		clampScroll(m_layout.screensize);
+	if (m_section != 1 || now < m_next_poll_ms)
+		return;
+	refreshOnline(false);
+	computeLayout(m_layout.screensize);
+	clampScroll(m_layout.screensize);
+	if (!m_servers.empty() || (m_online_since_ms > 0 &&
+			now - m_online_since_ms > 20000))
 		m_online_pending = false;
-		m_next_poll_ms = now + 2500;
-	}
+	m_next_poll_ms = now + (m_online_pending ? 600 : 3000);
 }
 
 void GUILuantiPlusMenu::switchSection(int section)
@@ -953,6 +969,14 @@ void GUILuantiPlusMenu::switchSection(int section)
 	m_scroll_px = 0.0f;
 	m_notice.clear();
 	m_drag_active = false;
+	if (section == 1) {
+		// Fetch the public server list as soon as the page opens; the C++
+		// side polls until the async download has filled it.
+		callLua("online_refresh", "{}");
+		m_online_pending = true;
+		m_online_since_ms = now;
+		m_next_poll_ms = now + 600;
+	}
 	computeLayout(m_layout.screensize);
 	refreshData(true);
 	computeLayout(m_layout.screensize);
@@ -973,7 +997,8 @@ void GUILuantiPlusMenu::onDialogClosed()
 	refreshData(false);
 	computeLayout(m_layout.screensize);
 	clampScroll(m_layout.screensize);
-	m_bg_change_pending = true;
+	// No background change here: switchSection already requested one and the
+	// debounce in refreshBackground prevents a double change.
 	m_content_anim_ms = porting::getTimeMs();
 }
 
@@ -1098,12 +1123,12 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 	if (id == "ov_create") {
 		const std::string name = trimStr(m_field_values[(int)Field::NewWorldName]);
 		if (name.empty()) {
-			showNotice("Enter a world name.");
+			showNotice(T("Enter a world name."));
 			return;
 		}
 		if (m_games.empty() || m_new_game_idx < 0 ||
 				m_new_game_idx >= (int)m_games.size()) {
-			showNotice("No game is installed.");
+			showNotice(T("No game is installed."));
 			return;
 		}
 		Json::Value arg;
@@ -1114,7 +1139,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		callLua("local_create", toJson(arg), &out);
 		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
 		if (!err.empty()) {
-			showNotice("Could not create the world: " + err);
+			showNotice(T("Could not create the world: ") + err);
 			return;
 		}
 		m_new_world = false;
@@ -1126,7 +1151,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 				break;
 			}
 		}
-		showNotice("World created.");
+		showNotice(T("World created."));
 		computeLayout(m_layout.screensize);
 		clampScroll(m_layout.screensize);
 		return;
@@ -1141,7 +1166,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 				callLua("local_delete", toJson(arg), &out);
 				const std::string err = parseJson(out, res) ?
 						jsonStr(res, "error") : "";
-				showNotice(err.empty() ? "World deleted." : err);
+				showNotice(err.empty() ? T("World deleted.") : err);
 				m_confirm = Confirm::None;
 				refreshLocal(false);
 			}
@@ -1155,7 +1180,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 				callLua("content_uninstall", toJson(arg), &out);
 				const std::string err = parseJson(out, res) ?
 						jsonStr(res, "error") : "";
-				showNotice(err.empty() ? "Package removed." : err);
+				showNotice(err.empty() ? T("Package removed.") : err);
 				m_confirm = Confirm::None;
 				refreshContent();
 			}
@@ -1185,7 +1210,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		const int port = (int)std::strtol(
 				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
 		if (addr.empty() || port < 1 || port > 65535) {
-			showNotice("Enter a valid address and port.");
+			showNotice(T("Enter a valid address and port."));
 			return;
 		}
 		Json::Value arg;
@@ -1198,11 +1223,11 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		callLua("online_join", toJson(arg), &out);
 		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
 		if (!err.empty())
-			showNotice("Could not join: " + err);
+			showNotice(T("Could not join: ") + err);
 		return;
 	} else if (id == "favorite") {
 		if (m_sel_server < 0 || m_sel_server >= (int)m_servers.size()) {
-			showNotice("Select a server or enter its address first.");
+			showNotice(T("Select a server or enter its address first."));
 			return;
 		}
 		ServerEntry s = m_servers[m_sel_server];
@@ -1211,7 +1236,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		arg["port"] = s.port;
 		arg["favorite"] = !s.favorite;
 		callLua("online_favorite", toJson(arg));
-		showNotice(s.favorite ? "Removed from favorites." : "Added to favorites.");
+		showNotice(T(s.favorite ? "Removed from favorites." : "Added to favorites."));
 		refreshOnline(false);
 		computeLayout(m_layout.screensize);
 		clampScroll(m_layout.screensize);
@@ -1219,8 +1244,9 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 	} else if (id == "refresh") {
 		callLua("online_refresh", "{}");
 		m_online_pending = true;
-		m_next_poll_ms = now + 700;
-		showNotice("Refreshing server list...");
+		m_online_since_ms = now;
+		m_next_poll_ms = now + 600;
+		showNotice(T("Refreshing server list..."));
 		refreshOnline(false);
 		computeLayout(m_layout.screensize);
 		clampScroll(m_layout.screensize);
@@ -1230,13 +1256,13 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 	// Solo & Hosting
 	if (id == "play") {
 		if (m_sel_world < 0 || m_sel_world >= (int)m_worlds.size()) {
-			showNotice("Create or select a world first.");
+			showNotice(T("Create or select a world first."));
 			return;
 		}
 		const int port = (int)std::strtol(
 				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
 		if (port < 1 || port > 65535) {
-			showNotice("Enter a valid port.");
+			showNotice(T("Enter a valid port."));
 			return;
 		}
 		Json::Value arg;
@@ -1249,7 +1275,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		callLua("local_play", toJson(arg), &out);
 		const std::string err = parseJson(out, res) ? jsonStr(res, "error") : "";
 		if (!err.empty())
-			showNotice("Could not start: " + err);
+			showNotice(T("Could not start: ") + err);
 		return;
 	} else if (id == "host") {
 		m_host = !m_host;
@@ -1273,7 +1299,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		return;
 	} else if (id == "delete") {
 		if (m_sel_world < 0 || m_sel_world >= (int)m_worlds.size()) {
-			showNotice("Select a world first.");
+			showNotice(T("Select a world first."));
 			return;
 		}
 		m_confirm = Confirm::DeleteWorld;
@@ -1314,7 +1340,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		return;
 	} else if (id == "uninstall") {
 		if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size()) {
-			showNotice("Select a package first.");
+			showNotice(T("Select a package first."));
 			return;
 		}
 		m_confirm = Confirm::UninstallPkg;
@@ -1630,7 +1656,7 @@ void GUILuantiPlusMenu::drawChrome(video::IVideoDriver *driver, u64 now)
 	{
 		const core::rect<s32> &r = L.settings;
 		drawNine(driver, m_btn_ghost, r, 12, nullptr, u);
-		drawStringCentered(driver, nullptr, "Settings", r,
+		drawStringCentered(driver, nullptr, T("Settings"), r,
 				fontPx(u, 0.78f), true, COL_BTN_TEXT);
 		drawString(driver, nullptr, "Native menu - LuaCraft 1.0.0",
 				L.ox + (s32)(0.44f * u), L.oy + (s32)(9.62f * u),
@@ -1717,8 +1743,8 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 
 	if (m_servers.empty()) {
 		const std::string msg = m_online_pending ?
-				"Loading servers..." :
-				"No servers loaded. Tap Refresh to fetch the public list.";
+				T("Loading servers...") :
+				T("No servers loaded. Tap Refresh to fetch the public list.");
 		auto lines = wrapText(msg, fontPx(u, 0.84f), false, inner.getWidth() -
 				(s32)(0.8f * u));
 		s32 y = inner.UpperLeftCorner.Y +
@@ -1829,7 +1855,7 @@ void GUILuantiPlusMenu::drawServerDetails(video::IVideoDriver *driver, u64 now)
 	const ServerEntry *s = (m_sel_server >= 0 && m_sel_server < (int)m_servers.size()) ?
 			&m_servers[m_sel_server] : nullptr;
 	if (!s) {
-		drawString(driver, &in, "Select a server to see its description.",
+		drawString(driver, &in, T("Select a server to see its description."),
 				in.UpperLeftCorner.X, in.UpperLeftCorner.Y + (s32)(0.10f * u),
 				fontPx(u, 0.78f), false, COL_MUTED, false);
 		return;
@@ -1838,7 +1864,7 @@ void GUILuantiPlusMenu::drawServerDetails(video::IVideoDriver *driver, u64 now)
 	if (!s->description.empty())
 		head += "  -  " + s->description;
 	else
-		head += "  -  No description.";
+					head += "  -  " + T("No description.");
 	const unsigned int px = fontPx(u, 0.78f);
 	auto lines = wrapText(head, px, false, in.getWidth());
 	s32 y = in.UpperLeftCorner.Y;
@@ -1866,7 +1892,7 @@ void GUILuantiPlusMenu::drawWorldList(video::IVideoDriver *driver, u64 now)
 
 	if (m_worlds.empty()) {
 		const std::string msg =
-				"No worlds yet. Tap New world to create one.";
+				T("No worlds yet. Tap New world to create one.");
 		auto lines = wrapText(msg, fontPx(u, 0.80f), false,
 				inner.getWidth() - (s32)(0.8f * u));
 		s32 y = inner.UpperLeftCorner.Y +
@@ -1918,7 +1944,7 @@ void GUILuantiPlusMenu::drawWorldList(video::IVideoDriver *driver, u64 now)
 				clip_bot);
 		drawString(driver, &tclip, w.name, tx, y + (s32)(0.07f * u),
 				fontPx(u, 0.86f), true, sel ? COL_TITLE : COL_BODY);
-		drawString(driver, &tclip, "Game: " + (w.game.empty() ? w.gameid : w.game),
+		drawString(driver, &tclip, T("Game: ") + (w.game.empty() ? w.gameid : w.game),
 				tx, y + (s32)(0.42f * u), fontPx(u, 0.64f), false,
 				sel ? COL_BODY : COL_MUTED);
 	}
@@ -1960,11 +1986,11 @@ void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
 	if (m_pkgs.empty()) {
 		std::string msg;
 		if (m_pkg_kind == 0)
-			msg = "No games installed. Tap Browse ContentDB to install one.";
+			msg = T("No games installed. Tap Browse ContentDB to install one.");
 		else if (m_pkg_kind == 1)
-			msg = "No mods installed. Tap Browse ContentDB to install one.";
+			msg = T("No mods installed. Tap Browse ContentDB to install one.");
 		else
-			msg = "No texture packs installed. Tap Browse ContentDB to install one.";
+			msg = T("No texture packs installed. Tap Browse ContentDB to install one.");
 		auto lines = wrapText(msg, fontPx(u, 0.76f), false,
 				inner.getWidth() - (s32)(0.6f * u));
 		s32 y = inner.UpperLeftCorner.Y +
@@ -2063,7 +2089,7 @@ void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
 	din.LowerRightCorner.X -= dpad;
 	din.LowerRightCorner.Y -= dpad;
 	if (m_sel_pkg < 0 || m_sel_pkg >= (int)m_pkgs.size()) {
-		const std::string msg = "Select an item to see its details.";
+		const std::string msg = T("Select an item to see its details.");
 		auto lines = wrapText(msg, fontPx(u, 0.78f), false, din.getWidth());
 		s32 y = din.UpperLeftCorner.Y +
 				(din.getHeight() - (s32)lines.size() * (s32)(0.42f * u)) / 2;
@@ -2095,7 +2121,7 @@ void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
 		dy += (s32)(0.42f * u);
 	}
 	if (m_pkg_kind == 2) {
-		drawString(driver, &din, p.enabled ? "Enabled" : "Disabled",
+		drawString(driver, &din, T(p.enabled ? "Enabled" : "Disabled"),
 				din.UpperLeftCorner.X, dy, fontPx(u, 0.62f), true,
 				p.enabled ? COL_TITLE : COL_FAINT);
 		dy += (s32)(0.38f * u);
@@ -2106,7 +2132,7 @@ void GUILuantiPlusMenu::drawContentScreen(video::IVideoDriver *driver, u64 now)
 	dy += (s32)(0.22f * u);
 	std::string desc = p.description;
 	if (desc.empty())
-		desc = "No description.";
+		desc = T("No description.");
 	auto lines = wrapText(desc, fontPx(u, 0.72f), false, din.getWidth());
 	for (const auto &ln : lines) {
 		if (dy + (s32)(0.36f * u) > din.LowerRightCorner.Y)
@@ -2151,14 +2177,14 @@ void GUILuantiPlusMenu::drawOverlay(video::IVideoDriver *driver, u64 now)
 		const core::rect<s32> &ov = L.overlay;
 		const s32 px = ov.UpperLeftCorner.X + (s32)(0.42f * u);
 		const s32 py = ov.UpperLeftCorner.Y + (s32)(0.32f * u);
-		std::string title = "Delete this world?";
-		std::string msg = "This removes the world from this device. This cannot be undone.";
+		std::string title = T("Delete this world?");
+		std::string msg = T("This removes the world from this device. This cannot be undone.");
 		if (m_confirm == Confirm::UninstallPkg) {
-			title = "Uninstall this package?";
-			msg = "The package files will be removed from this device.";
+			title = T("Uninstall this package?");
+			msg = T("The package files will be removed from this device.");
 			if (m_sel_pkg >= 0 && m_sel_pkg < (int)m_pkgs.size())
 				msg = "\"" + m_pkgs[m_sel_pkg].title +
-						"\" will be removed from this device.";
+						T("\" will be removed from this device.");
 		}
 		drawString(driver, nullptr, title, px, py, fontPx(u, 1.26f), true,
 				COL_TITLE);
@@ -2173,10 +2199,10 @@ void GUILuantiPlusMenu::drawOverlay(video::IVideoDriver *driver, u64 now)
 	} else if (m_new_world) {
 		const core::rect<s32> &ov = L.overlay;
 		const s32 px = ov.UpperLeftCorner.X + (s32)(0.42f * u);
-		drawString(driver, nullptr, "New world", px,
+		drawString(driver, nullptr, T("New world"), px,
 				ov.UpperLeftCorner.Y + (s32)(0.30f * u), fontPx(u, 1.22f), true,
 				COL_TITLE);
-		drawField(driver, Field::NewWorldName, "WORLD NAME", "My world", false);
+		drawField(driver, Field::NewWorldName, T("WORLD NAME"), T("My world"), false);
 		// Game chooser
 		const core::rect<s32> &row = L.overlay_sub;
 		drawString(driver, nullptr, "GAME", px,
@@ -2265,7 +2291,7 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 			drawString(driver, nullptr, def.card1_title, tx, ty,
 					fontPx(u, 1.02f), true, COL_TITLE);
 			ty += (s32)(0.62f * u);
-			for (const char *line : def.card1) {
+			for (const std::string &line : def.card1) {
 				auto lines = wrapText(line, fontPx(u, 0.76f), false,
 						c1.getWidth() - (s32)(0.9f * u));
 				for (const auto &ln : lines) {
@@ -2282,7 +2308,7 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 			drawString(driver, nullptr, def.card2_title, tx, ty,
 					fontPx(u, 1.02f), true, COL_TITLE);
 			ty += (s32)(0.62f * u);
-			for (const char *line : def.card2) {
+			for (const std::string &line : def.card2) {
 				auto lines = wrapText(line, fontPx(u, 0.76f), false,
 						c2.getWidth() - (s32)(0.9f * u));
 				for (const auto &ln : lines) {
@@ -2332,19 +2358,19 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 		}
 		// Classic button drawn directly (it is not in the button list).
 		drawNine(driver, m_btn_ghost, L.classic, 12, nullptr, u);
-		drawStringCentered(driver, nullptr, "Open classic menu (temporary)",
+		drawStringCentered(driver, nullptr, T("Open classic menu (temporary)"),
 				L.classic, fontPx(u, 0.90f), true, COL_BTN_TEXT);
 	} else if (m_section == 1) {
 		drawServerList(driver, now);
 		drawServerDetails(driver, now);
-		drawField(driver, Field::Name, "NAME", "Player name", false);
-		drawField(driver, Field::Address, "ADDRESS", "server.example.org", false);
-		drawField(driver, Field::Port, "PORT", "30000", false);
-		drawField(driver, Field::Password, "PASSWORD", "optional", true);
+		drawField(driver, Field::Name, T("NAME"), T("Player name"), false);
+		drawField(driver, Field::Address, T("ADDRESS"), "server.example.org", false);
+		drawField(driver, Field::Port, T("PORT"), "30000", false);
+		drawField(driver, Field::Password, T("PASSWORD"), T("optional"), true);
 	} else if (m_section == 2) {
 		drawWorldList(driver, now);
-		drawField(driver, Field::Name, "NAME", "Player name", false);
-		drawField(driver, Field::Port, "HOST PORT", "30000", false);
+		drawField(driver, Field::Name, T("NAME"), T("Player name"), false);
+		drawField(driver, Field::Port, T("HOST PORT"), "30000", false);
 	} else if (m_section == 3) {
 		drawContentScreen(driver, now);
 	}

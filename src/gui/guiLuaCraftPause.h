@@ -21,7 +21,7 @@ public:
 			const std::string &mode_text, std::function<void()> on_close);
 	~GUILuaCraftPauseMenu() override;
 
-	void regenerateGui(v2u32 screensize) override {}
+	void regenerateGui(v2u32 screensize) override;
 	void drawMenu() override;
 	bool OnEvent(const SEvent &event) override;
 	bool pausesGame() override { return true; }

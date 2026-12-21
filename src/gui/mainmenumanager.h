@@ -92,8 +92,24 @@ public:
 		if (m_stack.empty())
 			return false;
 
-		GUIModalMenu *mm = dynamic_cast<GUIModalMenu*>(m_stack.back());
-		return mm && mm->preprocessEvent(event);
+		// LuaCraft: use the last *visible* menu. A hidden menu (for example the
+		// native main menu kept under a Lua dialog) must never swallow events
+		// that are meant for the dialog shown above it.
+		gui::IGUIElement *top = nullptr;
+		for (auto it = m_stack.rbegin(); it != m_stack.rend(); ++it) {
+			if ((*it)->isVisible()) {
+				top = *it;
+				break;
+			}
+		}
+		if (!top)
+			return false;
+		if (GUIModalMenu *mm = dynamic_cast<GUIModalMenu*>(top))
+			return mm->preprocessEvent(event);
+		// Non-modal menus (the chat console) handle raw touch input themselves.
+		if (event.EventType == EET_TOUCH_INPUT_EVENT)
+			return top->OnEvent(event);
+		return false;
 	}
 
 	size_t menuCount() const

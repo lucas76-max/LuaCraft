@@ -1606,8 +1606,17 @@ void Game::openConsole(float scale, const wchar_t *line)
 
 #ifdef __ANDROID__
 	if (!porting::hasPhysicalKeyboardAndroid()) {
-		porting::showTextInputDialog("", "", 2);
+		// Show the scrollable chat history while the native text input is open.
+		// A tap below the console or the back key closes it.
+		if (gui_chat_console->isOpenInhibited())
+			return;
+		gui_chat_console->openConsole(std::max(scale, 0.5f));
+		gui_chat_console->setCloseOnEnter(false);
+		if (line)
+			gui_chat_console->replaceAndAddToHistory(line);
+		porting::showTextInputDialog("", line ? wide_to_utf8(line) : "", 2);
 		m_android_chat_open = true;
+		return;
 	} else {
 #endif
 	if (gui_chat_console->isOpenInhibited())
@@ -1630,8 +1639,11 @@ void Game::handleAndroidChatInput()
 		porting::AndroidDialogState dialogState = porting::getInputDialogState();
 		if (dialogState == porting::DIALOG_INPUTTED) {
 			std::string text = porting::getInputDialogMessage();
-			client->typeChatMessage(utf8_to_wide(text));
+			if (!text.empty())
+				client->typeChatMessage(utf8_to_wide(text));
 		}
+		// The console stays open so the player can scroll the history. It
+		// closes when the player taps below it or presses back.
 		if (dialogState != porting::DIALOG_SHOWN)
 			m_android_chat_open = false;
 	}

@@ -106,6 +106,7 @@ static bool isChild(gui::IGUIElement *tocheck, gui::IGUIElement *parent)
 bool GUIModalMenu::remapClickOutside(const SEvent &event)
 {
 	if (!m_remap_click_outside || event.EventType != EET_MOUSE_INPUT_EVENT ||
+			event.MouseInput.Simulated ||
 			(event.MouseInput.Event != EMIE_LMOUSE_PRESSED_DOWN &&
 					event.MouseInput.Event != EMIE_LMOUSE_LEFT_UP))
 		return false;

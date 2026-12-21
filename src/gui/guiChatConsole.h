@@ -129,4 +129,10 @@ private:
 	bool m_cache_clickable_chat_weblinks;
 	// Track if a ctrl key is currently held down
 	bool m_is_ctrl_down;
+
+	// Touch scrolling of the chat history (Android)
+	bool m_touch_dragging = false;
+	bool m_touch_moved = false;
+	s32 m_touch_last_y = 0;
+	f32 m_touch_scroll_accum = 0.0f;
 };

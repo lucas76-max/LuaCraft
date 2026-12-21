@@ -131,7 +131,7 @@ local function get_formspec(tabview, name, tabdata)
 		px = px + p.w + 0.1
 	end
 
-	add("style_type[table;font_size=*0.84]")
+	add("style_type[table;font_size=*0.92]")
 	add("tableoptions[background=#0D0D0D;border=false;highlight=#1F1F1F;" ..
 		"highlight_text=#FFFFFF;color=#CFCFCF]")
 	add("tablecolumns[color;tree;image,align=inline,width=1.15,tooltip=" ..
@@ -233,12 +233,12 @@ local function get_formspec(tabview, name, tabdata)
 
 		-- Screenshot and title
 		add("image[" .. lp.rect(7.46, 1.82, 2.7, 1.8) .. ";" .. lp.esc(modscreenshot) .. "]")
-		add("style_type[textarea;valign=top;font=bold;font_size=*0.95;textcolor=#FFFFFF]")
+		add("style_type[textarea;valign=top;font=bold;font_size=*1.02;textcolor=#FFFFFF]")
 		add("textarea[10.34,1.84;2.08,1.78;;;" .. lp.esc(title_and_name) .. "]")
 
 		-- Description card
 		add(lp.bg(7.46, 3.88, 4.96, 2.08, "dark"))
-		add("style_type[textarea;valign=top;font=normal;font_size=*0.8;textcolor=#B8B8B8]")
+		add("style_type[textarea;valign=top;font=normal;font_size=*0.88;textcolor=#B8B8B8]")
 		add("textarea[7.6,3.96;4.68,1.92;;;" .. lp.esc(desc) .. "]")
 
 		-- Install management buttons: every action shares one row, no overlap.
@@ -300,9 +300,9 @@ local function get_formspec(tabview, name, tabdata)
 				local w = is_wide(act.name) and wide_w or small_w
 				local extras = ""
 				if w < 1.45 then
-					extras = ";font_size=*0.72"
+					extras = ";font_size=*0.80"
 				elseif w < 2.6 then
-					extras = ";font_size=*0.76"
+					extras = ";font_size=*0.84"
 				end
 				add(lp.btn_style(act.name, act.kind, extras))
 				add("button[" .. lp.rect(x, action_y, w, 0.62) .. ";" ..

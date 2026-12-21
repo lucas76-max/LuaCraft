@@ -214,7 +214,7 @@ local function get_formspec(dlgdata)
 			category_button_w)
 		if lp then
 			return lp.btn_style(name, selected and "primary" or "ghost",
-				";font_size=*0.92") .. "button[" .. rect .. ";" .. name .. ";" .. label .. "]"
+				";font_size=*0.98") .. "button[" .. rect .. ";" .. name .. ";" .. label .. "]"
 		end
 		local color = selected and "#3A3A3A" or "#1A1A1A"
 		return ("style[%s;bgcolor=%s]button[%s;%s;%s]"):format(name, color, rect, name, label)
@@ -262,7 +262,7 @@ local function get_formspec(dlgdata)
 		lp and lp.icon_button_style("pstart,pback,pnext,pend", 2) or "",
 		"image_button[0,0;1,0.8;", core.formspec_escape(defaulttexturedir), "start_icon.png;pstart;]",
 		"image_button[1,0;1,0.8;", core.formspec_escape(defaulttexturedir), "prev_icon.png;pback;]",
-		lp and lp.btn_style("pagenum", "ghost", ";font_size=*0.9") or "style[pagenum;border=false]",
+		lp and lp.btn_style("pagenum", "ghost", ";font_size=*0.95") or "style[pagenum;border=false]",
 		"button[2,0;2,0.8;pagenum;", tonumber(cur_page), " / ", tonumber(dlgdata.pagemax), "]",
 		"image_button[4,0;1,0.8;", core.formspec_escape(defaulttexturedir), "next_icon.png;pnext;]",
 		"image_button[5,0;1,0.8;", core.formspec_escape(defaulttexturedir), "end_icon.png;pend;]",
@@ -272,7 +272,7 @@ local function get_formspec(dlgdata)
 		"container[", W - 3, ",0]",
 		lp and (lp.btn_style("status", "ghost") .. lp.btn_style("downloading", "ghost") ..
 			lp.btn_style("queued", "ghost") ..
-			"style[status,downloading,queued;font_size=*0.85]") or
+			"style[status,downloading,queued;font_size=*0.9]") or
 			"style[status,downloading,queued;border=false]",
 	}
 
@@ -341,7 +341,7 @@ local function get_formspec(dlgdata)
 	local text_h = cell_h - 0.25 - 0.025
 
 	if lp then
-		formspec[#formspec + 1] = "style_type[label;font_size=*0.9;textcolor=" ..
+		formspec[#formspec + 1] = "style_type[label;font_size=*0.96;textcolor=" ..
 			lp.C.text .. ";halign=left;valign=top]"
 	end
 	local start_idx = (cur_page - 1) * num_per_page + 1

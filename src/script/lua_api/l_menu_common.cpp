@@ -9,6 +9,8 @@
 #include "client/shadows/dynamicshadowsrender.h"
 #include "gettext.h"
 #include "lua_api/l_internal.h"
+#include "porting.h"
+#include <cstdlib>
 
 
 int ModApiMenuCommon::l_gettext(lua_State *L)
@@ -62,9 +64,29 @@ int ModApiMenuCommon::l_get_key_description(lua_State *L)
 }
 
 
+// LuaCraft: apply a new language immediately (empty string = system language).
+int ModApiMenuCommon::l_reload_language(lua_State *L)
+{
+	const char *lang = luaL_optstring(L, 1, "");
+#ifdef __ANDROID__
+	if (!lang || !*lang) {
+		// Fall back to the system language stored in LANG by porting_android.
+		unsetenv("LANGUAGE");
+		init_gettext(porting::path_locale.c_str(), "", 0, nullptr);
+		lua_pushboolean(L, true);
+		return 1;
+	}
+#endif
+	init_gettext(porting::path_locale.c_str(), lang ? lang : "", 0, nullptr);
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+
 void ModApiMenuCommon::Initialize(lua_State *L, int top)
 {
 	API_FCT(gettext);
+	API_FCT(reload_language);
 	API_FCT(get_active_driver);
 	API_FCT(driver_supports_shadows);
 	API_FCT(irrlicht_device_supports_touch);

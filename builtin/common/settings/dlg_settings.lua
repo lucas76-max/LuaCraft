@@ -113,11 +113,30 @@ local function load()
 		end,
 	}
 
+	-- LuaCraft: dedicated page with a direct language picker.
+	-- The title is kept as English msgid and translated when rendered.
+	add_page({
+		id = "language",
+		title = "Language",
+		section = nil,
+		content = {
+			{
+				id = "__language",
+				query_text = "Language " .. fgettext_ne("Language"),
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("Language") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+		},
+	})
+
 	add_page({
 		id = "accessibility",
-		title = fgettext_ne("Accessibility"),
+		title = "Accessibility",
 		content = {
-			"language",
 			{ heading = fgettext_ne("General") },
 			"font_size",
 			"chat_font_size",
@@ -326,6 +345,7 @@ end
 
 
 local function update_filtered_pages(query)
+	query = query or ""
 	filtered_pages = {}
 	filtered_page_by_id = {}
 
@@ -509,7 +529,7 @@ end
 local formspec_show_hack = false
 
 
-local function get_formspec(dialogdata)
+local function get_formspec_legacy(dialogdata)
 	local page_id = dialogdata.page_id or "accessibility"
 	local page = filtered_page_by_id[page_id]
 
@@ -733,6 +753,411 @@ local function get_formspec(dialogdata)
 end
 
 
+--------------------------------------------------------------------------------
+-- LuaCraft: settings dialog in the style of the native monochrome menu.
+--------------------------------------------------------------------------------
+local function lp_get_label(setting)
+	if not core.settings:get_bool("show_technical_names") and setting.readable_name then
+		return fgettext(setting.readable_name)
+	end
+	return setting.name
+end
+
+local function lp_esc(text)
+	return core.formspec_escape(tostring(text or ""))
+end
+
+local function lp_desc_lines(setting, text_w)
+	if not setting.comment or setting.comment == "" then
+		return {}
+	end
+	local text = fgettext(setting.comment)
+	local max_chars = math.max(12, math.floor(text_w / (0.225 * 0.84)))
+	return core.wrap_text(text, max_chars, true)
+end
+
+local function lp_default_text(setting)
+	local default = setting.default
+	if default == nil then
+		return nil
+	end
+	if setting.type == "bool" then
+		if default == "true" then
+			return fgettext_ne("Enabled")
+		elseif default == "false" then
+			return fgettext_ne("Disabled")
+		end
+	elseif setting.type == "key" then
+		local keys = default:split("|")
+		local out = {}
+		for _, k in ipairs(keys) do
+			if k ~= "" then
+				out[#out + 1] = core.get_key_description(k)
+			end
+		end
+		if #out > 0 then
+			return table.concat(out, " | ")
+		end
+		return fgettext_ne("Not bound")
+	else
+		local sinfo = get_setting_info(setting.name)
+		if sinfo and sinfo.option_labels and sinfo.option_labels[default] then
+			return sinfo.option_labels[default]
+		elseif default == "" then
+			return fgettext_ne("<empty>")
+		end
+	end
+	return tostring(default)
+end
+
+local function lp_reset_button(lp, idx, comp, x, y)
+	if not comp.setting then
+		return ""
+	end
+	local default = lp_default_text(comp.setting)
+	local tip = default and
+			fgettext("Reset setting to default: $1", tostring(default)) or
+			fgettext("Reset setting to default")
+	return lp.icon_button_style("reset_" .. idx, 2) ..
+		"image_button[" .. lp.rect(x, y, 0.42, 0.42) .. ";" ..
+		lp.tex("settings_reset.png") .. ";reset_" .. idx .. ";]" ..
+		"tooltip[reset_" .. idx .. ";" .. lp_esc(tip) .. "]"
+end
+
+local function get_formspec_lp(dialogdata, lp)
+	local page_id = dialogdata.page_id or "accessibility"
+	local page = filtered_page_by_id[page_id]
+	local query = dialogdata.query or ""
+	local show_technical = core.settings:get_bool("show_technical_names")
+	local show_advanced = core.settings:get_bool("show_advanced")
+	local C = lp.C
+
+	local fs = {
+		"formspec_version[6]",
+		"size[" .. lp.n(lp.W) .. "," .. lp.n(lp.H) .. ",false]",
+		"anchor[0.5,0.5]",
+		lp.dialog_body(lp.W, lp.H),
+		"style_type[button_key;bgimg=" .. lp.tex("lp_btn_ghost.png") ..
+			";bgimg_hovered=" .. lp.tex("lp_btn_ghost_hover.png") ..
+			";bgimg_pressed=" .. lp.tex("lp_btn_ghost_pressed.png") ..
+			";bgimg_middle=10;textcolor=#D6D6D6;border=false;font_size=*1.0]",
+
+		-- Header
+		lp.label(0.45, 0.24, fgettext("Settings"),
+				{ size = "*1.85", bold = true, color = C.title }),
+		lp.label(0.47, 1.00, fgettext("Interface, graphics, sound and controls."),
+				{ size = "*0.86", color = C.muted }),
+		-- Search
+		lp.search_field(11.20, 0.44, 5.20, 0.62, "search_query", query),
+		"field_enter_after_edit[search_query;true]",
+		"field_close_on_enter[search_query;false]",
+		lp.icon_button("search", 16.55, 0.46, 0.58, "search.png", fgettext("Search")),
+		lp.icon_button("search_clear", 17.16, 0.46, 0.58, "clear.png", fgettext("Clear")),
+
+		-- Left card: page list
+		lp.bg(0.45, 1.62, 4.55, 7.52, "card"),
+		"scroll_container[0.62,1.80;4.02,7.16;leftscroll;vertical;0.12;0]",
+	}
+
+	local y = 0.02
+	local last_section = nil
+	local left_w = 3.84
+	for _, other_page in ipairs(filtered_pages) do
+		if other_page.section ~= last_section then
+			if last_section ~= nil or other_page.section ~= nil then
+				fs[#fs + 1] = lp.micro(0.06, y + 0.05,
+						fgettext(other_page.section or "General"), { size = "*0.72" })
+				y = y + 0.40
+			end
+			last_section = other_page.section
+		end
+		local active = other_page.id == page_id
+		fs[#fs + 1] = lp.btn_style("page_" .. other_page.id,
+				active and "primary" or "ghost", ";font_size=*1.0")
+		fs[#fs + 1] = ("button[0.02,%s;%s,0.54;page_%s;%s]"):format(
+				lp.n(y), lp.n(left_w), other_page.id,
+				lp_esc(fgettext(other_page.title)))
+		y = y + 0.62
+	end
+	if #filtered_pages == 0 then
+		fs[#fs + 1] = lp.label(0.06, y + 0.06, fgettext("No results"),
+				{ size = "*1.0", color = C.muted })
+		y = y + 0.5
+	end
+	fs[#fs + 1] = "scroll_container_end[]"
+	if y > 7.16 then
+		fs[#fs + 1] = ("scrollbar[4.68,1.80;0.18,7.16;vertical;leftscroll;%s]"):format(
+				lp.n(dialogdata.leftscroll or 0))
+	end
+
+	-- Right card: current page
+	fs[#fs + 1] = lp.bg(5.25, 1.62, 12.70, 7.52, "card")
+	local title = page and fgettext(page.title) or fgettext("No results")
+	local title_lines = core.wrap_text(title, 46, true)
+	local ty = 1.78
+	for _, line in ipairs(title_lines) do
+		fs[#fs + 1] = lp.label(5.48, ty, line,
+				{ size = "*1.55", bold = true, color = C.title })
+		ty = ty + 0.50
+	end
+	fs[#fs + 1] = lp.line(5.48, ty, 12.24)
+	local content_y = ty + 0.12
+	local content_h = 9.02 - content_y
+	fs[#fs + 1] = ("scroll_container[5.48,%s;12.02,%s;rightscroll;vertical;0.10;0.10]"):format(
+			lp.n(content_y), lp.n(content_h))
+
+	if not dialogdata.components then
+		dialogdata.components = page and build_page_components(page) or {}
+	end
+
+	local comps = dialogdata.components
+	local card_w = 11.86
+	local pad = 0.22
+	local text_x = pad
+	local text_w = 6.15
+	local ctrl_x = 6.72
+	local ctrl_w = 4.60
+	local reset_x = card_w - 0.58
+	local cy = 0.0
+
+	for i, comp in ipairs(comps) do
+		local setting = comp.setting
+		local ctype = setting and setting.type or nil
+
+		if comp.id == "__language" then
+			-- Language picker: two columns of buttons.
+			local lang = get_setting_info("language")
+			local labels = (lang and lang.option_labels) or {}
+			local current = core.settings:get("language") or ""
+			local col_w = (card_w - 2 * pad - 0.14) / 2
+			local row_h = 0.50
+			fs[#fs + 1] = lp.label(pad, cy + 0.02,
+					fgettext("Choose the interface language."),
+					{ size = "*0.88", color = C.muted })
+			local hy = cy + 0.46
+			local col = 0
+			for idx, value in ipairs(lang and lang.values or {}) do
+				local name = labels[value]
+				if value == "" then
+					name = fgettext("(Use system language)")
+				end
+				name = name or value
+				local bx = pad + col * (col_w + 0.14)
+				local active = value == current
+				fs[#fs + 1] = lp.btn_style("lp_lang_" .. idx,
+						active and "primary" or "ghost", ";font_size=*0.98")
+				fs[#fs + 1] = ("button[%s,%s;%s,%s;lp_lang_%d;%s]"):format(
+						lp.n(bx), lp.n(hy), lp.n(col_w), lp.n(row_h), idx,
+						lp_esc(name))
+				col = col + 1
+				if col >= 2 then
+					col = 0
+					hy = hy + row_h + 0.10
+				end
+			end
+			if col > 0 then
+				hy = hy + row_h + 0.10
+			end
+			fs[#fs + 1] = lp.label(pad, hy + 0.04,
+					fgettext("The language is applied immediately."),
+					{ size = "*0.80", color = C.faint })
+			cy = hy + 0.42
+
+		elseif setting == nil then
+			if comp.on_submit then
+				-- Custom component (e.g. touchscreen layout button).
+				local avail_w = card_w - 2 * pad
+				local cfs, used_h = comp:get_formspec(avail_w)
+				used_h = math.max(used_h or 0.6, 0.6)
+				local h = used_h + 0.40
+				fs[#fs + 1] = lp.bg(0, cy, card_w, h, "dark")
+				fs[#fs + 1] = ("container[%s,%s]"):format(lp.n(pad), lp.n(cy + 0.20))
+				fs[#fs + 1] = cfs
+				fs[#fs + 1] = "container_end[]"
+				cy = cy + h + 0.14
+			else
+				-- Heading, note or unavailable list.
+				local cfs, used_h = comp:get_formspec(card_w - 0.10)
+				used_h = used_h or 0.4
+				fs[#fs + 1] = ("container[0.06,%s]"):format(lp.n(cy + 0.04))
+				fs[#fs + 1] = cfs
+				fs[#fs + 1] = "container_end[]"
+				cy = cy + used_h + 0.18
+			end
+
+		else
+			local sname = setting.name
+			local label = lp_get_label(setting)
+			local desc = lp_desc_lines(setting, text_w)
+			local value = core.settings:get(sname)
+			local is_bool = ctype == "bool"
+			local is_enum = ctype == "enum"
+			local is_flags = ctype == "flags"
+			local is_v3f = ctype == "v3f"
+			local is_field = ctype == "string" or ctype == "int" or
+				ctype == "float" or ctype == "path" or ctype == "filepath"
+			local is_fallback = not (is_bool or is_enum or is_flags or is_v3f or is_field)
+
+			if is_fallback then
+				-- Key bindings, noise parameters: use the original component.
+				local avail_w = card_w - 0.22 - 0.56
+				local cfs, used_h = comp:get_formspec(avail_w)
+				used_h = math.max(used_h or 0.6, 0.6)
+				local card_h = used_h + 0.40
+				fs[#fs + 1] = lp.bg(0, cy, card_w, card_h, "dark")
+				fs[#fs + 1] = ("container[0.22,%s]"):format(lp.n(cy + 0.18))
+				fs[#fs + 1] = cfs
+				fs[#fs + 1] = "container_end[]"
+				if core.settings:has(sname) then
+					fs[#fs + 1] = lp_reset_button(lp, i, comp, reset_x, cy + 0.16)
+				end
+				cy = cy + card_h + 0.14
+			else
+				local card_h = 0.82 + #desc * 0.27
+				if is_enum then
+					card_h = math.max(card_h, 1.00)
+				elseif is_flags then
+					local rows = math.ceil(#(setting.possible or {}) / 2)
+					card_h = math.max(card_h, 0.24 + rows * 0.54)
+				end
+				fs[#fs + 1] = lp.bg(0, cy, card_w, card_h, "dark")
+				-- Title and description on the left.
+				fs[#fs + 1] = lp.label(text_x, cy + 0.13, label,
+						{ size = "*1.08", bold = true, color = C.title })
+				local dy = cy + 0.56
+				for _, line in ipairs(desc) do
+					fs[#fs + 1] = lp.label(text_x, dy, line,
+							{ size = "*0.84", color = C.muted })
+					dy = dy + 0.27
+				end
+				if core.settings:has(sname) then
+					fs[#fs + 1] = lp_reset_button(lp, i, comp, reset_x, cy + 0.14)
+				end
+				local ctrl_y = cy + 0.14
+				if is_bool then
+					local bv = core.settings:get_bool(sname, core.is_yes(setting.default))
+					local bname = "lp_bool_" .. sname
+					fs[#fs + 1] = lp.btn_style(bname,
+							bv and "primary" or "ghost", ";font_size=*1.0")
+					fs[#fs + 1] = ("button[%s,%s;%s,0.54;%s;%s]"):format(
+							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(ctrl_w), bname,
+							lp_esc(bv and fgettext("Enabled") or fgettext("Disabled")))
+				elseif is_enum then
+					local sel = value or setting.default
+					local labels = setting.option_labels or {}
+					local items = {}
+					for idx, opt in ipairs(setting.values) do
+						items[idx] = lp_esc(labels[opt] or opt)
+					end
+					local sel_idx = table.indexof(setting.values, sel)
+					if sel_idx < 1 then
+						sel_idx = 1
+					end
+					fs[#fs + 1] = ("dropdown[%s,%s;%s;%s;%s;%d;true]"):format(
+							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(ctrl_w), sname,
+							table.concat(items, ","), sel_idx)
+				elseif is_field then
+					local fval = value or setting.default or ""
+					local btn_w = 1.10
+					local fw = ctrl_w - btn_w - 0.10
+					fs[#fs + 1] = ("field[%s,%s;%s,0.54;%s;;%s]"):format(
+							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(fw), sname, lp_esc(fval))
+					fs[#fs + 1] = "field_enter_after_edit[" .. sname .. ";true]"
+					fs[#fs + 1] = "field_close_on_enter[" .. sname .. ";false]"
+					fs[#fs + 1] = lp.btn_style("set_" .. sname, "ghost", ";font_size=*0.96")
+					fs[#fs + 1] = ("button[%s,%s;%s,0.54;set_%s;%s]"):format(
+							lp.n(ctrl_x + fw + 0.10), lp.n(ctrl_y), lp.n(btn_w),
+							sname, lp_esc(fgettext("Set")))
+				elseif is_v3f then
+					local vec = vector.from_string(value or setting.default or "0,0,0")
+					local btn_w = 1.05
+					local fw = (ctrl_w - btn_w - 0.10 - 2 * 0.08) / 3
+					for k, axis in ipairs({"x", "y", "z"}) do
+						local fx = ctrl_x + (k - 1) * (fw + 0.08)
+						fs[#fs + 1] = ("field[%s,%s;%s,0.54;%s_%s;;%s]"):format(
+								lp.n(fx), lp.n(ctrl_y), lp.n(fw), sname, axis,
+								lp_esc(string.format("%g", vec[axis] or 0)))
+						fs[#fs + 1] = "field_enter_after_edit[" .. sname .. "_" .. axis .. ";true]"
+						fs[#fs + 1] = "field_close_on_enter[" .. sname .. "_" .. axis .. ";false]"
+					end
+					fs[#fs + 1] = lp.btn_style("set_" .. sname, "ghost", ";font_size=*0.96")
+					fs[#fs + 1] = ("button[%s,%s;%s,0.54;set_%s;%s]"):format(
+							lp.n(ctrl_x + ctrl_w - btn_w), lp.n(ctrl_y), lp.n(btn_w),
+							sname, lp_esc(fgettext("Set")))
+				elseif is_flags then
+					local possible = setting.possible or {}
+					local state = {}
+					for _, p in ipairs(possible) do
+						state[p] = false
+					end
+					local function apply_flags(str)
+						for _, raw in ipairs((str or ""):split(",")) do
+							local f = raw:trim()
+							if f:sub(1, 2) == "no" then
+								if state[f:sub(3)] ~= nil then
+									state[f:sub(3)] = false
+								end
+							elseif state[f] ~= nil then
+								state[f] = true
+							end
+						end
+					end
+					apply_flags(setting.default)
+					if value then
+						apply_flags(value)
+					end
+					local col_w = (ctrl_w - 0.10) / 2
+					for k, p in ipairs(possible) do
+						local col = (k - 1) % 2
+						local row = math.floor((k - 1) / 2)
+						local bx = ctrl_x + col * (col_w + 0.10)
+						local by = ctrl_y + row * 0.54
+						local fname = "lp_flag_" .. sname .. "_" .. p
+						fs[#fs + 1] = lp.btn_style(fname,
+								state[p] and "primary" or "ghost", ";font_size=*0.92")
+						fs[#fs + 1] = ("button[%s,%s;%s,0.46;%s;%s]"):format(
+								lp.n(bx), lp.n(by), lp.n(col_w), fname,
+								lp_esc(fgettext(p)))
+					end
+				end
+				cy = cy + card_h + 0.14
+			end
+		end
+	end
+
+	fs[#fs + 1] = "scroll_container_end[]"
+	if cy > content_h then
+		fs[#fs + 1] = ("scrollbar[17.56,%s;0.18,%s;vertical;rightscroll;%s]"):format(
+				lp.n(content_y), lp.n(content_h), lp.n(dialogdata.rightscroll or 0))
+	end
+
+	-- Bottom bar
+	fs[#fs + 1] = lp.btn_style("back", "ghost", ";font_size=*1.0")
+	fs[#fs + 1] = ("button[0.45,9.42;2.30,0.54;back;%s]"):format(lp_esc(fgettext("Back")))
+	fs[#fs + 1] = lp.btn_style("lp_toggle_advanced",
+			show_advanced and "primary" or "ghost", ";font_size=*0.96")
+	fs[#fs + 1] = ("button[2.90,9.42;2.85,0.54;lp_toggle_advanced;%s]"):format(
+			lp_esc(fgettext("Advanced settings")))
+	fs[#fs + 1] = lp.btn_style("lp_toggle_technical",
+			show_technical and "primary" or "ghost", ";font_size=*0.96")
+	fs[#fs + 1] = ("button[5.90,9.42;3.00,0.54;lp_toggle_technical;%s]"):format(
+			lp_esc(fgettext("Technical names")))
+	fs[#fs + 1] = lp.label(13.20, 9.53, "LuaCraft  -  Luanti 5.18.1",
+			{ size = "*0.80", color = C.faint, align = "right", w = 4.75, h = 0.36 })
+
+	return table.concat(fs, "")
+end
+
+local function get_formspec(dialogdata)
+	local lp = (INIT == "mainmenu" or INIT == "pause_menu") and
+		rawget(_G, "lp_theme") or nil
+	if lp then
+		return get_formspec_lp(dialogdata, lp)
+	end
+	return get_formspec_legacy(dialogdata)
+end
+
+
 -- On Android, closing the app via the "Recents screen" won't result in a clean
 -- exit, discarding any setting changes made by the user.
 -- To avoid that, we write the settings file in more cases on Android.
@@ -759,12 +1184,64 @@ local function buttonhandler(this, fields)
 	local dialogdata = this.data
 	dialogdata.leftscroll = core.explode_scrollbar_event(fields.leftscroll).value or dialogdata.leftscroll
 	dialogdata.rightscroll = core.explode_scrollbar_event(fields.rightscroll).value or dialogdata.rightscroll
-	dialogdata.query = fields.search_query
+	if fields.search_query ~= nil then
+		dialogdata.query = fields.search_query or ""
+	end
+
+	local lp = rawget(_G, "lp_theme")
 
 	-- "fields.quit" is for the pause menu env
 	if fields.back or fields.quit then
 		this:delete()
 		return true
+	end
+
+	local function after_setting_change(comp)
+		write_settings_early()
+		if comp and comp.setting and comp.setting.name == "touch_controls" then
+			-- Changing the "touch_controls" setting may result in a different
+			-- page list.
+			regenerate_page_list(dialogdata)
+		else
+			-- Clear components so they regenerate
+			dialogdata.components = nil
+		end
+	end
+
+	if lp then
+		-- LuaCraft dialog: toggle buttons, language picker, bool and flag buttons.
+		if fields.lp_toggle_advanced then
+			core.settings:set_bool("show_advanced",
+				not core.settings:get_bool("show_advanced"))
+			write_settings_early()
+			regenerate_page_list(dialogdata)
+			return true
+		end
+		if fields.lp_toggle_technical then
+			core.settings:set_bool("show_technical_names",
+				not core.settings:get_bool("show_technical_names"))
+			write_settings_early()
+			regenerate_page_list(dialogdata)
+			return true
+		end
+		local lang = get_setting_info("language")
+		if lang then
+			for idx, value in ipairs(lang.values) do
+				if fields["lp_lang_" .. idx] then
+					if value == "" then
+						core.settings:remove("language")
+					else
+						core.settings:set("language", value)
+					end
+					if core.reload_language then
+						core.reload_language(value)
+					end
+					write_settings_early()
+					regenerate_page_list(dialogdata)
+					return true
+				end
+			end
+		end
 	end
 
 	if fields.show_technical_names ~= nil then
@@ -789,7 +1266,7 @@ local function buttonhandler(this, fields)
 		dialogdata.leftscroll = 0
 		dialogdata.rightscroll = 0
 
-		dialogdata.page_id = update_filtered_pages(dialogdata.query)
+		dialogdata.page_id = update_filtered_pages(dialogdata.query or "")
 
 		return true
 	end
@@ -812,19 +1289,57 @@ local function buttonhandler(this, fields)
 		end
 	end
 
-	local function after_setting_change(comp)
-		write_settings_early()
-		if comp.setting and comp.setting.name == "touch_controls" then
-			-- Changing the "touch_controls" setting may result in a different
-			-- page list.
-			regenerate_page_list(dialogdata)
-		else
-			-- Clear components so they regenerate
-			dialogdata.components = nil
-		end
+	if not dialogdata.components then
+		dialogdata.components = filtered_page_by_id[dialogdata.page_id] and
+			build_page_components(filtered_page_by_id[dialogdata.page_id]) or {}
 	end
 
 	for i, comp in ipairs(dialogdata.components) do
+		local setting = comp.setting
+		if lp and setting then
+			if fields["lp_bool_" .. setting.name] then
+				local cur = core.settings:get_bool(setting.name,
+					core.is_yes(setting.default))
+				core.settings:set_bool(setting.name, not cur)
+				after_setting_change(comp)
+				return true
+			end
+			if setting.type == "flags" and setting.possible then
+				for _, p in ipairs(setting.possible) do
+					if fields["lp_flag_" .. setting.name .. "_" .. p] then
+						local state = {}
+						for _, q in ipairs(setting.possible) do
+							state[q] = false
+						end
+						local function apply_flags(str)
+							for _, raw in ipairs((str or ""):split(",")) do
+								local f = raw:trim()
+								if f:sub(1, 2) == "no" then
+									if state[f:sub(3)] ~= nil then
+										state[f:sub(3)] = false
+									end
+								elseif state[f] ~= nil then
+									state[f] = true
+								end
+							end
+						end
+						apply_flags(setting.default)
+						local curval = core.settings:get(setting.name)
+						if curval then
+							apply_flags(curval)
+						end
+						state[p] = not state[p]
+						local out = {}
+						for _, q in ipairs(setting.possible) do
+							out[#out + 1] = state[q] and q or ("no" .. q)
+						end
+						core.settings:set(setting.name, table.concat(out, ","))
+						after_setting_change(comp)
+						return true
+					end
+				end
+			end
+		end
 		if comp.on_submit and comp:on_submit(fields, this) then
 			after_setting_change(comp)
 			return true

@@ -155,6 +155,7 @@ private:
 	int m_pkg_kind = 0; // 0 games, 1 mods, 2 texture packs
 	bool m_host = false;
 	bool m_online_pending = false;
+	u64 m_online_since_ms = 0;
 
 	float m_scroll_px = 0.0f;
 	float m_row_h = 64.0f;
