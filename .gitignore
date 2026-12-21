@@ -145,3 +145,12 @@ client/mod_storage.sqlite
 
 # Local research downloads (screenshots, Garud sources)
 .research/
+
+# LuaCraft release output and signing files (never commit these)
+/dist/
+/android/keystore.properties
+/android/local.properties
+/android/*-release.jks
+/android/release*.jks
+/android/release*.keystore
+*.keystore

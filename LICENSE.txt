@@ -1,4 +1,25 @@
 
+LuaCraft
+---------------------------------------
+
+LuaCraft is an unofficial Android client based on Luanti 5.18.1.
+Copyright (C) 2026 Lucas (lucas76-max)
+
+LuaCraft changes to Luanti are licensed under the GNU Lesser General
+Public License, version 2.1 or later (see COPYING.LESSER and
+doc/lgpl-2.1.txt), unless a file says otherwise.
+
+Parts adapted from Garud Client stay under the GNU Lesser General Public
+License, version 3.0 or later (see licenses/LGPL-3.0.txt).
+
+Touch textures adapted from Garud Client / MultiCraft (Zughy and MultiCraft
+Development Team) are under CC BY-SA 4.0 (see licenses/CC-BY-SA-4.0.txt).
+
+LuaCraft logo, menu textures and screenshots added by the project are under
+CC BY-SA 4.0 unless noted below or in CREDITS.md.
+
+Third-party assets and authors are listed in CREDITS.md.
+
 License of Luanti textures and sounds
 ---------------------------------------
 
