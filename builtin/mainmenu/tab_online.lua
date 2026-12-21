@@ -229,10 +229,21 @@ local function get_formspec(tabview, name, tabdata)
 	add(lp.field(11.42, 2.42, 0.98, "te_port", fgettext("Port"),
 		core.settings:get("remote_port") or "", false))
 
-	-- Name / password
-	add(lp.field(8.28, 3.32, 4.1, "te_name", fgettext("Name"),
-		core.settings:get("name") or "", false))
-	add(lp.field(8.28, 4.22, 4.1, "te_pwd", fgettext("Password"), "", true))
+	-- Name / password (filled from the saved login when available)
+	local saved_name = core.settings:get("name") or ""
+	local saved_pwd = ""
+	if lp_logins and core.settings:get_bool("lp_remember_passwords") then
+		local e = lp_logins.get(core.settings:get("address") or "",
+			tonumber(core.settings:get("remote_port")) or 30000)
+		if e then
+			saved_pwd = e.password or ""
+			if (e.name or "") ~= "" then
+				saved_name = e.name
+			end
+		end
+	end
+	add(lp.field(8.28, 3.32, 4.1, "te_name", fgettext("Name"), saved_name, false))
+	add(lp.field(8.28, 4.22, 4.1, "te_pwd", fgettext("Password"), saved_pwd, true))
 
 	-- Login / register
 	local login_y = 5.0
@@ -546,6 +557,10 @@ local function main_button_handler(tabview, fields, name, tabdata)
 
 				if gamedata.address and gamedata.port then
 					set_selected_server(server)
+					if lp_logins and core.settings:get_bool("lp_remember_passwords") then
+						lp_logins.save(gamedata.address, gamedata.port,
+							gamedata.playername, gamedata.password or "")
+					end
 					core.start()
 				end
 				return true
@@ -650,6 +665,10 @@ local function main_button_handler(tabview, fields, name, tabdata)
 		core.settings:set("address",     gamedata.address)
 		core.settings:set("remote_port", gamedata.port)
 
+		if lp_logins and core.settings:get_bool("lp_remember_passwords") then
+			lp_logins.save(gamedata.address, gamedata.port,
+				gamedata.playername, gamedata.password or "")
+		end
 		core.start()
 		return true
 	end

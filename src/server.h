@@ -196,6 +196,10 @@ public:
 
 	void start();
 	void stop();
+
+	// LuaCraft: startup progress (0..100) shown on the loading screen.
+	int getStartupProgress() const { return m_startup_progress.load(); }
+	void setStartupProgress(int percent) { m_startup_progress.store(percent); }
 	// Actual processing is done in another thread.
 	// This just checks if there was an error in that thread.
 	void step();
@@ -733,6 +737,9 @@ private:
 	*/
 	// Set by Game
 	std::atomic<StepSettings> m_step_settings{{0.1f, false}};
+
+	// LuaCraft: startup progress (0..100), updated by init() and mod loading.
+	std::atomic<int> m_startup_progress{0};
 
 	// The server mainly operates in this thread
 	ServerThread *m_thread = nullptr;

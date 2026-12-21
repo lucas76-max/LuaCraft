@@ -92,6 +92,12 @@ bool hasPhysicalKeyboardAndroid();
 // Language code of the device (for example "fr").
 std::string getLanguageAndroid();
 
+// Encrypted local vault (Android Keystore, AES-GCM). vaultSet returns false
+// when secure storage is not available; nothing is ever stored in clear text.
+bool vaultSet(const std::string &name, const std::string &value);
+bool vaultGet(const std::string &name, std::string &value);
+void vaultDelete(const std::string &name);
+
 float getDisplayDensity();
 v2u32 getDisplaySize();
 

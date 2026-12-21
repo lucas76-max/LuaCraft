@@ -28,7 +28,7 @@ ServerModManager::ServerModManager(const std::string &worldpath, SubgameSpec gam
 }
 
 // This function cannot be currently easily tested but it should be ASAP
-void ServerModManager::loadMods(ServerScripting &script)
+void ServerModManager::loadMods(ServerScripting &script, std::atomic<int> *progress)
 {
 	// Print mods
 	infostream << "Server: Loading mods: ";
@@ -39,7 +39,12 @@ void ServerModManager::loadMods(ServerScripting &script)
 
 	// Load and run "mod" scripts
 	auto t0 = porting::getTimeMs();
-	for (const ModSpec &mod : configuration.getMods()) {
+	const auto &mods = configuration.getMods();
+	const size_t mod_count = mods.size();
+	size_t mod_index = 0;
+	if (progress)
+		progress->store(33);
+	for (const ModSpec &mod : mods) {
 		mod.checkAndLog();
 
 		auto t1 = porting::getTimeMs();
@@ -47,6 +52,12 @@ void ServerModManager::loadMods(ServerScripting &script)
 		script.loadMod(script_path, mod.name);
 		infostream << "Mod \"" << mod.name << "\" loaded after "
 			<< (porting::getTimeMs() - t1) << " ms" << std::endl;
+		mod_index++;
+		if (progress && mod_count > 0) {
+			// Mods loading covers 33..88 % of the server startup.
+			progress->store(33 + (int)(55.0f * (float)mod_index /
+					(float)mod_count));
+		}
 	}
 
 	// Run a callback when mods are loaded

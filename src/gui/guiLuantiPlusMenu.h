@@ -11,7 +11,9 @@
 #include "modalMenu.h"
 
 #include <functional>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace video {
@@ -158,6 +160,12 @@ private:
 	bool m_host = false;
 	bool m_online_pending = false;
 	u64 m_online_since_ms = 0;
+
+	// Saved logins (encrypted vault, loaded through the Lua bridge).
+	bool m_remember_password = false;
+	std::map<std::string, std::pair<std::string, std::string>> m_saved_logins;
+	static std::string savedLoginKey(const std::string &address, int port);
+	void applySavedLogin(const std::string &address, int port, bool clear_if_missing);
 
 	float m_scroll_px = 0.0f;
 	float m_row_h = 64.0f;

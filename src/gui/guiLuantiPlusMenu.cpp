@@ -594,6 +594,8 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		addButton("favorite", T(is_fav ? "Remove favorite" : "Add favorite"), false,
 				false, bx, by, bh, &bx);
 		addButton("refresh", T("Refresh"), false, false, bx, by, bh, &bx);
+		addButton("remember", T(m_remember_password ? "Remember: ON" : "Remember: OFF"),
+				false, true, bx, by, bh, &bx);
 	} else if (m_section == 2) {
 		// Solo & Hosting: tall world list, fields, buttons.
 		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.28f * u), cx + cw,
@@ -756,6 +758,33 @@ void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 // Data loading through the Lua bridge
 // ---------------------------------------------------------------------------
 
+std::string GUILuantiPlusMenu::savedLoginKey(const std::string &address, int port)
+{
+	std::string a = trimStr(address);
+	for (char &c : a)
+		c = (char)std::tolower((unsigned char)c);
+	return a + ":" + std::to_string(port);
+}
+
+void GUILuantiPlusMenu::applySavedLogin(const std::string &address, int port,
+		bool clear_if_missing)
+{
+	if (!m_remember_password) {
+		if (clear_if_missing)
+			m_field_values[(int)Field::Password].clear();
+		return;
+	}
+	auto it = m_saved_logins.find(savedLoginKey(address, port));
+	if (it == m_saved_logins.end()) {
+		if (clear_if_missing)
+			m_field_values[(int)Field::Password].clear();
+		return;
+	}
+	if (!it->second.first.empty())
+		m_field_values[(int)Field::Name] = it->second.first;
+	m_field_values[(int)Field::Password] = it->second.second;
+}
+
 void GUILuantiPlusMenu::refreshOnline(bool syncFields)
 {
 	std::string out;
@@ -764,12 +793,28 @@ void GUILuantiPlusMenu::refreshOnline(bool syncFields)
 		return;
 
 	std::string keep_addr, keep_port;
+	// Saved logins are only present when the user accepted password saving.
+	m_remember_password = jsonBool(root, "remember");
+	m_saved_logins.clear();
+	if (root.isObject() && root["logins"].isObject()) {
+		const Json::Value &logins = root["logins"];
+		for (const std::string &key : logins.getMemberNames()) {
+			const Json::Value &v = logins[key];
+			if (v.isObject())
+				m_saved_logins[key] = { jsonStr(v, "name"), jsonStr(v, "password") };
+		}
+	}
+
 	if (syncFields) {
 		m_field_values[(int)Field::Name] = jsonStr(root, "name");
 		m_field_values[(int)Field::Address] = jsonStr(root, "address");
 		m_field_values[(int)Field::Port] = jsonStr(root, "port");
 		if (m_field_values[(int)Field::Port].empty())
 			m_field_values[(int)Field::Port] = "30000";
+		const int sport = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		applySavedLogin(m_field_values[(int)Field::Address],
+				sport > 0 ? sport : 30000, true);
 	} else if (m_sel_server >= 0 && m_sel_server < (int)m_servers.size()) {
 		keep_addr = m_servers[m_sel_server].address;
 		keep_port = std::to_string(m_servers[m_sel_server].port);
@@ -1038,11 +1083,15 @@ void GUILuantiPlusMenu::setFieldValue(Field field, const std::string &value, boo
 		v = trimStr(v);
 	}
 	m_field_values[(int)field] = v;
-	if (commit && (field == Field::Address || field == Field::Port) && m_lua) {
+		if (commit && (field == Field::Address || field == Field::Port) && m_lua) {
 		Json::Value arg;
 		arg["address"] = m_field_values[(int)Field::Address];
 		arg["port"] = m_field_values[(int)Field::Port];
 		callLua("online_select", toJson(arg));
+		const int sport = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		applySavedLogin(m_field_values[(int)Field::Address],
+				sport > 0 ? sport : 30000, false);
 		if (m_section == 1) {
 			m_sel_server = -1;
 			for (size_t i = 0; i < m_servers.size(); i++) {
@@ -1106,6 +1155,7 @@ void GUILuantiPlusMenu::selectRow(int row, u64 now)
 		const ServerEntry &s = m_servers[row];
 		m_field_values[(int)Field::Address] = s.address;
 		m_field_values[(int)Field::Port] = std::to_string(s.port);
+		applySavedLogin(s.address, s.port, true);
 		Json::Value arg;
 		arg["address"] = s.address;
 		arg["port"] = s.port;
@@ -1256,6 +1306,25 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		callLua("online_favorite", toJson(arg));
 		showNotice(T(s.favorite ? "Removed from favorites." : "Added to favorites."));
 		refreshOnline(false);
+		computeLayout(m_layout.screensize);
+		clampScroll(m_layout.screensize);
+		return;
+	} else if (id == "remember") {
+		Json::Value arg;
+		arg["value"] = !m_remember_password;
+		std::string out;
+		Json::Value res;
+		callLua("online_remember", toJson(arg), &out);
+		const bool on = parseJson(out, res) ? jsonBool(res, "remember") :
+				!m_remember_password;
+		m_remember_password = on;
+		refreshOnline(false);
+		const int sport = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		applySavedLogin(m_field_values[(int)Field::Address],
+				sport > 0 ? sport : 30000, !on);
+		showNotice(T(on ? "Passwords will be saved on this device." :
+				"Passwords will not be saved."));
 		computeLayout(m_layout.screensize);
 		clampScroll(m_layout.screensize);
 		return;

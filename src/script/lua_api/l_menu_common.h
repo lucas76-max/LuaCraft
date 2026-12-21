@@ -17,6 +17,9 @@ private:
 	static int l_normalize_keycode(lua_State *L);
 	static int l_get_key_description(lua_State *L);
 	static int l_reload_language(lua_State *L);
+	static int l_lp_vault_set(lua_State *L);
+	static int l_lp_vault_get(lua_State *L);
+	static int l_lp_vault_delete(lua_State *L);
 
 public:
 	static void Initialize(lua_State *L, int top);

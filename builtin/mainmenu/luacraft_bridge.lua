@@ -120,11 +120,35 @@ local function bridge_factory(tv_main)
 			end
 		end
 
+		-- Saved logins are only sent to the menu when the user enabled
+		-- password saving. They are kept in the encrypted vault.
+		local remember = core.settings:get_bool("lp_remember_passwords") and true or false
+		local logins = {}
+		local logins_mod = rawget(_G, "lp_logins")
+		if remember and logins_mod then
+			for _, e in ipairs(logins_mod.list_full()) do
+				logins[string.lower(e.address) .. ":" .. tostring(e.port)] = {
+					name = e.name,
+					password = e.password,
+				}
+			end
+		end
+
 		return reply({
 			servers = list,
 			name = setting("name"),
 			address = setting("address"),
 			port = setting("remote_port"),
+			remember = remember,
+			logins = logins,
+		})
+	end
+
+	local function online_remember(arg)
+		core.settings:set_bool("lp_remember_passwords", arg.value and true or false)
+		core.settings:write()
+		return reply({
+			remember = core.settings:get_bool("lp_remember_passwords") and true or false,
 		})
 	end
 
@@ -167,6 +191,11 @@ local function bridge_factory(tv_main)
 		end
 		if name ~= "" then
 			core.settings:set("name", name)
+		end
+		-- Save the login only after the user accepted password saving.
+		local logins_mod = rawget(_G, "lp_logins")
+		if logins_mod and core.settings:get_bool("lp_remember_passwords") then
+			logins_mod.save(address, port, name, password)
 		end
 		serverlistmgr.add_favorite({ address = address, port = port })
 		core.settings:set("address", address)
@@ -412,6 +441,7 @@ local function bridge_factory(tv_main)
 		end,
 		online_favorite = online_favorite,
 		online_join = online_join,
+		online_remember = online_remember,
 		local_list = function() return local_list() end,
 		local_play = local_play,
 		local_delete = local_delete,

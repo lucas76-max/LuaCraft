@@ -314,6 +314,84 @@ std::string getLanguageAndroid()
 	return readJavaString((jstring) result);
 }
 
+// Hex helpers: JNI NewStringUTF expects modified UTF-8, so arbitrary UTF-8
+// values (passwords with any character) are passed as hex instead.
+static std::string vaultHexEncode(const std::string &in)
+{
+	static const char digits[] = "0123456789abcdef";
+	std::string out;
+	out.reserve(in.size() * 2);
+	for (unsigned char c : in) {
+		out.push_back(digits[c >> 4]);
+		out.push_back(digits[c & 15]);
+	}
+	return out;
+}
+
+static std::string vaultHexDecode(const std::string &in)
+{
+	auto val = [](char c) -> int {
+		if (c >= '0' && c <= '9') return c - '0';
+		if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+		if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+		return -1;
+	};
+	std::string out;
+	out.reserve(in.size() / 2);
+	for (size_t i = 0; i + 1 < in.size(); i += 2) {
+		const int hi = val(in[i]), lo = val(in[i + 1]);
+		if (hi < 0 || lo < 0)
+			return std::string();
+		out.push_back((char)((hi << 4) | lo));
+	}
+	return out;
+}
+
+bool vaultSet(const std::string &name, const std::string &value)
+{
+	jmethodID setter = jnienv->GetMethodID(activityClass, "vaultSet",
+			"(Ljava/lang/String;Ljava/lang/String;)Z");
+	if (setter == nullptr)
+		return false;
+	const std::string name_hex = vaultHexEncode(name);
+	const std::string value_hex = vaultHexEncode(value);
+	jstring jname = jnienv->NewStringUTF(name_hex.c_str());
+	jstring jvalue = jnienv->NewStringUTF(value_hex.c_str());
+	jboolean ok = jnienv->CallBooleanMethod(activity, setter, jname, jvalue);
+	jnienv->DeleteLocalRef(jname);
+	jnienv->DeleteLocalRef(jvalue);
+	return ok == JNI_TRUE;
+}
+
+bool vaultGet(const std::string &name, std::string &value)
+{
+	jmethodID getter = jnienv->GetMethodID(activityClass, "vaultGet",
+			"(Ljava/lang/String;)Ljava/lang/String;");
+	if (getter == nullptr)
+		return false;
+	const std::string name_hex = vaultHexEncode(name);
+	jstring jname = jnienv->NewStringUTF(name_hex.c_str());
+	jobject result = jnienv->CallObjectMethod(activity, getter, jname);
+	jnienv->DeleteLocalRef(jname);
+	if (result == nullptr)
+		return false;
+	value = vaultHexDecode(readJavaString((jstring)result));
+	jnienv->DeleteLocalRef(result);
+	return true;
+}
+
+void vaultDelete(const std::string &name)
+{
+	jmethodID deleter = jnienv->GetMethodID(activityClass, "vaultDelete",
+			"(Ljava/lang/String;)V");
+	if (deleter == nullptr)
+		return;
+	const std::string name_hex = vaultHexEncode(name);
+	jstring jname = jnienv->NewStringUTF(name_hex.c_str());
+	jnienv->CallVoidMethod(activity, deleter, jname);
+	jnienv->DeleteLocalRef(jname);
+}
+
 bool hasPhysicalKeyboardAndroid()
 {
 	jmethodID hasPhysicalKeyboard = jnienv->GetMethodID(activityClass,

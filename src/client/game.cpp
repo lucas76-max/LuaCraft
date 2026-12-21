@@ -684,7 +684,7 @@ bool Game::init(GameStartData &start_data)
 {
 	texture_src = createTextureSource();
 
-	showOverlayMessage(N_("Loading..."), 0, 0);
+	showOverlayMessage(N_("Loading..."), 0, 2);
 
 	shader_src = createShaderSource();
 
@@ -739,7 +739,7 @@ bool Game::initSound()
 
 bool Game::createServer(GameStartData &start_data)
 {
-	showOverlayMessage(N_("Creating server..."), 0, 5);
+	showOverlayMessage(N_("Creating server..."), 0, 4);
 
 	std::string bind_str;
 	if (simple_singleplayer_mode) {
@@ -778,6 +778,7 @@ bool Game::createServer(GameStartData &start_data)
 	auto start_thread = runInThread([=] {
 		server->start();
 		copyServerClientCache();
+		server->setStartupProgress(100);
 	}, "ServerStart");
 
 	input->clear();
@@ -792,10 +793,14 @@ bool Game::createServer(GameStartData &start_data)
 		f32 dtime;
 		fps_control.limit(device, &dtime);
 
-		if (success)
-			showOverlayMessage(N_("Creating server..."), dtime, 5);
-		else
+		if (success) {
+			// 4..18 %: measured server startup progress.
+			const int sp = server ? std::clamp(server->getStartupProgress(), 0, 100) : 0;
+			const int pct = 4 + (int)std::lround(14.0 * sp / 100.0);
+			showOverlayMessage(N_("Creating server..."), dtime, pct);
+		} else {
 			showOverlayMessage(N_("Shutting down..."), dtime, 0, &m_shutdown_progress);
+		}
 	}
 
 	start_thread->rethrow();
@@ -827,7 +832,7 @@ bool Game::createClient(const GameStartData &start_data)
 {
 	std::string *error_message = &(errordata->message);
 
-	showOverlayMessage(N_("Creating client..."), 0, 10);
+	showOverlayMessage(N_("Creating client..."), 0, 20);
 
 	draw_control = new MapDrawControl();
 	if (!draw_control)
@@ -965,7 +970,7 @@ bool Game::connectToServer(const GameStartData &start_data,
 	*connection_aborted = false;
 	const auto &address_name = start_data.address;
 
-	showOverlayMessage(N_("Resolving address..."), 0, 15);
+	showOverlayMessage(N_("Resolving address..."), 0, 22);
 
 	Address connect_address(0, 0, 0, 0, start_data.socket_port);
 	Address fallback_address;
@@ -1091,7 +1096,7 @@ bool Game::connectToServer(const GameStartData &start_data,
 			}
 
 			// Update status
-			showOverlayMessage(N_("Connecting to server..."), dtime, 20);
+			showOverlayMessage(N_("Connecting to server..."), dtime, 26);
 		}
 		framemarker.end();
 	} catch (con::PeerNotFoundException &e) {
@@ -1150,14 +1155,14 @@ bool Game::getServerContent(bool *aborted)
 		};
 
 		// Display status
-		int progress = 25;
+		int progress = 29;
 
 		if (!client->itemdefReceived()) {
-			progress = 25;
+			progress = 29;
 			m_rendering_engine->draw_load_screen(wstrgettext("Item definitions..."),
 					guienv, texture_src, dtime, progress);
 		} else if (!client->nodedefReceived()) {
-			progress = 30;
+			progress = 31;
 			m_rendering_engine->draw_load_screen(wstrgettext("Node definitions..."),
 					guienv, texture_src, dtime, progress);
 		} else {
@@ -1168,6 +1173,7 @@ bool Game::getServerContent(bool *aborted)
 			float received_ratio = 0.f;
 			s32 received = 0, total = 0;
 			size_t received_size = 0;
+			u64 bytes_remaining = 0;
 			if (client->mediaReceiveProgress(received, total, received_size)) {
 				if (total > 0)
 					received_ratio = ((float) received) / total;
@@ -1179,12 +1185,20 @@ bool Game::getServerContent(bool *aborted)
 				auto unit = adjust_unit(adjusted_size);
 				sub_message = fmtgettext("Files: %d / %d", received, total) + "\n"
 							+ fmtgettext("Size: %.2f %s", adjusted_size, unit);
+
+				// Estimate the remaining size from the average size of the
+				// files received so far (file sizes are not announced).
+				if (received > 0 && total > received) {
+					bytes_remaining = (u64)((double)received_size *
+							(double)(total - received) / (double)received);
+				}
 			}
 
-			// 30% -> 65%
-			progress = 30 + std::ceil(received_ratio * 35 + 0.5f);
+			// 33% -> 63% (file count; the ETA itself uses bytes and rate).
+			progress = 33 + (int)std::lround(30.0f * received_ratio);
 			m_rendering_engine->draw_load_screen(utf8_to_wide(message.str()), guienv,
-					texture_src, dtime, progress, nullptr, utf8_to_wide(sub_message));
+					texture_src, dtime, progress, nullptr, utf8_to_wide(sub_message),
+					"media", (u64)received_size, bytes_remaining);
 		}
 	}
 	framemarker.end();

@@ -8337,6 +8337,33 @@ msgstr "Échec de l'enregistrement de la capture d'écran sous « %s »"
 #~ msgid "Installed Packages:"
 #~ msgstr "Paquets installés :"
 
+msgid "Saved logins"
+msgstr "Connexions enregistrées"
+
+msgid "Remember passwords"
+msgstr "Mémoriser les mots de passe"
+
+msgid "Passwords are saved encrypted on this device when you tap Join with 'Remember password' on."
+msgstr "Les mots de passe sont enregistrés chiffrés sur cet appareil quand tu appuies sur Rejoindre avec « Mémoriser le mot de passe » activé."
+
+msgid "Password saving is not available on this device."
+msgstr "L'enregistrement des mots de passe n'est pas disponible sur cet appareil."
+
+msgid "No saved server."
+msgstr "Aucun serveur enregistré."
+
+msgid "Remember: ON"
+msgstr "Mémoriser : OUI"
+
+msgid "Remember: OFF"
+msgstr "Mémoriser : NON"
+
+msgid "Passwords will be saved on this device."
+msgstr "Les mots de passe seront enregistrés sur cet appareil."
+
+msgid "Passwords will not be saved."
+msgstr "Les mots de passe ne seront pas enregistrés."
+
 #~ msgid ""
 #~ "Make volumetrics weaker against closer objects to emulate physical "
 #~ "volumetrics."

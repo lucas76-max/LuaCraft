@@ -133,6 +133,25 @@ local function load()
 		},
 	})
 
+	-- LuaCraft: saved server logins (stored in the encrypted Android vault).
+	add_page({
+		id = "logins",
+		title = "Saved logins",
+		section = nil,
+		content = {
+			{
+				id = "__logins",
+				query_text = "Saved logins password server login",
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("Saved logins") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+		},
+	})
+
 	add_page({
 		id = "accessibility",
 		title = "Accessibility",
@@ -1076,6 +1095,72 @@ local function get_formspec_lp(dialogdata, lp)
 			end
 			cy = cy + card_h + 0.16
 
+		elseif comp.id == "__logins" then
+			local inner_w = card_w - 2 * cpad
+			local parts = {}
+			local ry = 0.26
+			local remember = core.settings:get_bool("lp_remember_passwords")
+			local intro = lp_wrap(fgettext(
+				"Passwords are saved encrypted on this device when you tap Join with 'Remember password' on."),
+				inner_w, 1.0)
+			for _, line in ipairs(intro) do
+				parts[#parts + 1] = lp.label(cpad, cy + ry, line, { size = "*1.0", color = C.muted })
+				ry = ry + 0.80
+			end
+			ry = ry + 0.10
+			local toggle_w = math.min(inner_w, 11.0)
+			parts[#parts + 1] = lp.btn_style("lp_remember_toggle",
+				remember and "primary" or "ghost", ";font_size=*1.12")
+			parts[#parts + 1] = "button[" .. lp.rect(cpad, cy + ry, toggle_w, 1.45) ..
+				";lp_remember_toggle;" .. lp_esc(fgettext("Remember passwords") .. ": " ..
+				(remember and fgettext("ON") or fgettext("OFF"))) .. "]"
+			ry = ry + 1.45 + 0.26
+			local mod = rawget(_G, "lp_logins")
+			if not (mod and mod.available()) then
+				local msg = lp_wrap(fgettext("Password saving is not available on this device."),
+					inner_w, 1.0)
+				for _, line in ipairs(msg) do
+					parts[#parts + 1] = lp.label(cpad, cy + ry, line,
+						{ size = "*1.0", color = C.muted })
+					ry = ry + 0.80
+				end
+			else
+				local entries = mod.list()
+				if #entries == 0 then
+					local msg = lp_wrap(fgettext("No saved server."), inner_w, 1.0)
+					for _, line in ipairs(msg) do
+						parts[#parts + 1] = lp.label(cpad, cy + ry, line,
+							{ size = "*1.0", color = C.muted })
+						ry = ry + 0.80
+					end
+				else
+					local entry_h = 1.34
+					local del_w = math.min(2.6, inner_w * 0.28)
+					for idx, e in ipairs(entries) do
+						parts[#parts + 1] = lp.bg(0.10, cy + ry, card_w - 0.20,
+							entry_h, "card")
+						parts[#parts + 1] = lp.label(cpad, cy + ry + 0.16,
+							e.address .. ":" .. tostring(e.port),
+							{ size = "*1.08", bold = true, color = C.title })
+						parts[#parts + 1] = lp.label(cpad, cy + ry + 0.76,
+							(e.name ~= "" and e.name or "-"),
+							{ size = "*0.95", color = C.muted })
+						parts[#parts + 1] = lp.btn_style("lp_login_del_" .. idx,
+							"ghost", ";font_size=*1.0")
+						parts[#parts + 1] = "button[" ..
+							lp.rect(card_w - cpad - del_w, cy + ry + 0.15, del_w, 1.04) ..
+							";lp_login_del_" .. idx .. ";" .. lp_esc(fgettext("Delete")) .. "]"
+						ry = ry + entry_h + 0.14
+					end
+				end
+			end
+			local card_h = ry + 0.14
+			add(lp.bg(0, cy, card_w, card_h, "dark"))
+			for _, p in ipairs(parts) do
+				add(p)
+			end
+			cy = cy + card_h + 0.16
+
 		elseif setting == nil then
 			local inner_w = card_w - 2 * cpad
 			local cfs, used_h = comp:get_formspec(inner_w)
@@ -1362,6 +1447,26 @@ local function buttonhandler(this, fields)
 			write_settings_early()
 			regenerate_page_list(dialogdata)
 			return true
+		end
+		if fields.lp_remember_toggle then
+			core.settings:set_bool("lp_remember_passwords",
+				not core.settings:get_bool("lp_remember_passwords"))
+			write_settings_early()
+			return true
+		end
+		for key in pairs(fields) do
+			local idx = type(key) == "string" and key:match("^lp_login_del_(%d+)$")
+			if idx then
+				local mod = rawget(_G, "lp_logins")
+				if mod then
+					local entries = mod.list()
+					local e = entries[tonumber(idx)]
+					if e then
+						mod.remove(e.address, e.port)
+					end
+				end
+				return true
+			end
 		end
 		local lang = get_setting_info("language")
 		if lang then

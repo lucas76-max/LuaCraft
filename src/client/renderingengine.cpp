@@ -27,6 +27,8 @@
 #include "filesys.h"
 #include "irrlicht_changes/static_text.h"
 #include "irr_ptr.h"
+#include <algorithm>
+#include <cmath>
 
 RenderingEngine *RenderingEngine::s_singleton = nullptr;
 
@@ -292,12 +294,73 @@ bool RenderingEngine::setWindowIcon()
 	"LuaCraft" at the top left, the current loading step and progress at the
 	bottom right, and the credit of the displayed image at the bottom left.
 */
-// LuaCraft: duration of the last complete loading, used as an ETA prior.
-static float g_lp_load_last_total = 0.0f;
+// LuaCraft: loading steps used to estimate the remaining time step by step.
+// The percent ranges match the values passed by Game/Client to
+// draw_load_screen().
+struct LPLoadStageInfo {
+	const char *key;
+	int min_pct;
+	int max_pct;
+	bool has_prior; // may reuse measured durations of past loads
+};
+
+static const LPLoadStageInfo g_lp_load_stages[] = {
+	{ "init",              0,  3, false },
+	{ "creating_server",   4, 18, true  },
+	{ "creating_client",  19, 21, true  },
+	{ "resolving",        22, 25, true  },
+	{ "connecting",       26, 28, true  },
+	{ "itemdefs",         29, 30, true  },
+	{ "nodedefs",         31, 32, true  },
+	{ "media",            33, 63, false },
+	{ "textures",         65, 66, true  },
+	{ "shaders",          67, 68, true  },
+	{ "nodes",            69, 99, true  },
+	{ "done",            100, 100, false },
+};
+static const int g_lp_load_stage_count =
+		(int)(sizeof(g_lp_load_stages) / sizeof(g_lp_load_stages[0]));
+
+static const LPLoadStageInfo *lp_load_stage_info(const std::string &key)
+{
+	for (int i = 0; i < g_lp_load_stage_count; i++) {
+		if (key == g_lp_load_stages[i].key)
+			return &g_lp_load_stages[i];
+	}
+	return nullptr;
+}
+
+static std::string lp_load_stage_from_percent(int percent)
+{
+	if (percent <= 3)
+		return "init";
+	if (percent <= 18)
+		return "creating_server";
+	if (percent <= 21)
+		return "creating_client";
+	if (percent <= 25)
+		return "resolving";
+	if (percent <= 28)
+		return "connecting";
+	if (percent <= 30)
+		return "itemdefs";
+	if (percent <= 32)
+		return "nodedefs";
+	if (percent <= 64)
+		return "media";
+	if (percent <= 66)
+		return "textures";
+	if (percent <= 68)
+		return "shaders";
+	if (percent <= 99)
+		return "nodes";
+	return "done";
+}
 
 void RenderingEngine::draw_load_screen(const std::wstring &text,
 		gui::IGUIEnvironment *guienv, ITextureSource *tsrc, float dtime,
-		int percent, float *indef_pos, const std::wstring &bottom_text)
+		int percent, float *indef_pos, const std::wstring &bottom_text,
+		const char *stage, u64 stage_bytes_done, u64 stage_bytes_remaining)
 {
 	// Kept for signature compatibility: the screen is drawn directly with the
 	// video driver and the font engine.
@@ -326,6 +389,11 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 			// Keep the visible bar on a stall, but restart the estimate.
 			new_session = false;
 			m_load_session_start_ms = now_ms;
+			m_load_eta_valid = false;
+			m_load_eta_display_secs = 0.0f;
+			m_load_eta_shown_ms = 0;
+			m_load_stage.clear();
+			m_load_stage_start_ms = 0;
 			m_load_samples.clear();
 		}
 	}
@@ -335,7 +403,18 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 		m_load_session_start_ms = now_ms;
 		m_load_screen_time = 0.0f;
 		m_load_shown_percent = 0.0f;
-		m_load_eta_shown = -1.0f;
+		m_load_eta_valid = false;
+		m_load_eta_deadline_ms = 0.0;
+		m_load_eta_display_secs = 0.0f;
+		m_load_eta_shown_ms = 0;
+		m_load_stage.clear();
+		m_load_stage_start_ms = 0;
+		m_load_stage_last_progress_ms = 0;
+		m_load_stage_progress = 0.0f;
+		m_load_stage_rate = 0.0f;
+		m_load_stage_has_rate = false;
+		m_load_stage_last_rate_ms = 0;
+		m_load_stage_last_bytes = 0;
 		m_load_samples.clear();
 		u32 seed = (u32)(now_ms ^ (now_ms >> 17) ^ ((u64)(uintptr_t)this));
 		seed = seed * 2654435761u + 1u;
@@ -435,69 +514,229 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	m_load_shown_percent = rangelim(m_load_shown_percent, 0.0f, 100.0f);
 	const int shown_percent = rangelim((int)std::lround(m_load_shown_percent), 0, 100);
 
-	// Remaining time estimate (only when the progress is determinate).
-	float eta_secs = -1.0f;
-	if (!indef_pos) {
-		if (target_percent >= 100) {
-			if (!m_load_session_done) {
-				m_load_session_done = true;
-				const float total = (float)(now_ms - m_load_session_start_ms) / 1000.0f;
-				if (total >= 2.0f && total <= 600.0f) {
-					g_lp_load_last_total = total;
-					g_settings->setFloat("lp_load_last_secs", total);
-				}
-			}
-		} else if (!m_load_session_done) {
-			const float eta_target = visual;
-			if (m_load_samples.empty() ||
-					now_ms - m_load_samples.back().first >= 200 ||
-					eta_target < m_load_samples.back().second - 0.01f)
-				m_load_samples.emplace_back(now_ms, eta_target);
-			while (m_load_samples.size() > 2 &&
-					now_ms - m_load_samples.front().first > 12000)
-				m_load_samples.erase(m_load_samples.begin());
+	// ---------------------------------------------------------------------
+	// LuaCraft: remaining time estimate, step by step.
+	// Each step has its own progress and rate. Bytes are used when the step
+	// provides them (media download). Typical durations of past loads are
+	// only a fallback for steps without measurable progress and are never
+	// used for media (its size changes too much between servers).
+	// ---------------------------------------------------------------------
+	auto record_stage_duration = [&](const std::string &key, u64 start_ms,
+			u64 end_ms) {
+		const LPLoadStageInfo *info = lp_load_stage_info(key);
+		if (!info || !info->has_prior || start_ms == 0 || end_ms <= start_ms)
+			return;
+		const float dur = (float)(end_ms - start_ms) / 1000.0f;
+		if (dur < 0.05f || dur > 300.0f)
+			return;
+		const std::string skey = std::string("lp_eta_dur_") + info->key;
+		float old = 0.0f;
+		if (g_settings->getFloatNoEx(skey, old) && old >= 0.05f && old <= 300.0f)
+			g_settings->setFloat(skey, old * 0.65f + dur * 0.35f);
+		else
+			g_settings->setFloat(skey, dur);
+	};
 
-			float last_total = 18.0f;
-			if (g_lp_load_last_total >= 6.0f && g_lp_load_last_total <= 120.0f)
-				last_total = g_lp_load_last_total;
-			else {
-				float stored = 0.0f;
-				if (g_settings->getFloatNoEx("lp_load_last_secs", stored) &&
-						stored >= 6.0f && stored <= 120.0f)
-					last_total = stored;
-			}
-			const float prior_rem = last_total *
-					std::max(0.0f, (100.0f - eta_target) / 100.0f);
-			float rem = prior_rem;
-			if (m_load_samples.size() >= 2) {
-				const auto &last = m_load_samples.back();
-				size_t best = 0;
-				for (size_t i = 0; i < m_load_samples.size(); i++) {
-					if (m_load_samples[i].first + 2000 <= last.first) {
-						best = i;
-						break;
+	const bool eta_indef = (indef_pos != nullptr);
+	std::string cur_stage;
+	if (eta_indef)
+		cur_stage = "indef";
+	else if (target_percent >= 100)
+		cur_stage = "done";
+	else if (stage && *stage)
+		cur_stage = stage;
+	else
+		cur_stage = lp_load_stage_from_percent(target_percent);
+
+	// A new step starts: remember how long the previous one took.
+	if (m_load_stage != cur_stage) {
+		record_stage_duration(m_load_stage, m_load_stage_start_ms, now_ms);
+		m_load_stage = cur_stage;
+		m_load_stage_start_ms = now_ms;
+		m_load_stage_last_progress_ms = now_ms;
+		m_load_stage_progress = 0.0f;
+		m_load_stage_rate = 0.0f;
+		m_load_stage_has_rate = false;
+		m_load_stage_last_rate_ms = now_ms;
+		m_load_stage_last_bytes = 0;
+		m_load_samples.clear();
+		// New step: do not inherit the previous step's deadline.
+		m_load_eta_valid = false;
+		m_load_eta_display_secs = 0.0f;
+		m_load_eta_shown_ms = 0;
+	}
+
+	float eta_secs = -1.0f; // -1 = no estimate to show
+	if (eta_indef) {
+		m_load_eta_valid = false;
+		m_load_eta_display_secs = 0.0f;
+	} else if (target_percent >= 100) {
+		if (!m_load_session_done)
+			m_load_session_done = true;
+		m_load_eta_valid = false;
+		m_load_eta_display_secs = 0.0f;
+	} else if (!m_load_session_done) {
+		const LPLoadStageInfo *info = lp_load_stage_info(cur_stage);
+		const bool use_bytes = (cur_stage == "media");
+		const bool has_range = info && info->max_pct > info->min_pct;
+
+		// Progress inside the current step (0..1).
+		float p = 0.0f;
+		if (has_range) {
+			p = std::clamp((float)(target_percent - info->min_pct) /
+					(float)(info->max_pct - info->min_pct), 0.0f, 1.0f);
+		}
+		bool progress_changed = false;
+		if (has_range && p > m_load_stage_progress + 0.0001f) {
+			m_load_stage_progress = p;
+			progress_changed = true;
+		}
+		if (use_bytes && stage_bytes_done > m_load_stage_last_bytes) {
+			m_load_stage_last_bytes = stage_bytes_done;
+			progress_changed = true;
+		}
+		if (progress_changed)
+			m_load_stage_last_progress_ms = now_ms;
+
+		// Keep samples over a 12 s sliding window.
+		const bool add_sample = m_load_samples.empty() ||
+				now_ms - m_load_samples.back().ms >= 200 ||
+				(progress_changed && now_ms - m_load_samples.back().ms >= 100);
+		if (add_sample && m_load_samples.size() < 600) {
+			LoadSample ls;
+			ls.ms = now_ms;
+			ls.progress = m_load_stage_progress;
+			ls.bytes = use_bytes ? (u64)stage_bytes_done : 0;
+			m_load_samples.push_back(ls);
+		}
+		while (m_load_samples.size() > 2 &&
+				now_ms - m_load_samples.front().ms > 12000)
+			m_load_samples.pop_front();
+
+		// Measured rate of the current step over the sliding window.
+		float raw_rate = 0.0f;
+		bool have_raw = false;
+		if (m_load_samples.size() >= 2) {
+			const LoadSample &last = m_load_samples.back();
+			for (size_t i = 0; i < m_load_samples.size(); i++) {
+				const LoadSample &ls = m_load_samples[i];
+				const u64 dt = last.ms > ls.ms ? last.ms - ls.ms : 0;
+				if (dt < 2000)
+					continue;
+				const float dts = (float)dt / 1000.0f;
+				if (use_bytes) {
+					if (last.bytes > ls.bytes) {
+						raw_rate = (float)(last.bytes - ls.bytes) / dts;
+						have_raw = true;
+					}
+				} else if (has_range) {
+					const float dp = last.progress - ls.progress;
+					if (dp >= 0.01f) {
+						raw_rate = dp / dts;
+						have_raw = true;
 					}
 				}
-				const auto &first = m_load_samples[best];
-				const u64 dt_ms = last.first - first.first;
-				const float dp = last.second - first.second;
-				if (dt_ms >= 1500 && dp >= 3.0f) {
-					const float rate = dp / ((float)dt_ms / 1000.0f);
-					if (rate > 0.05f) {
-						const float rate_rem = std::max(0.0f,
-								(100.0f - last.second) / rate);
-						const float w_rate = std::clamp((float)dt_ms / 8000.0f,
-								0.25f, 0.70f);
-						rem = w_rate * rate_rem + (1.0f - w_rate) * prior_rem;
-					}
-				}
+				if (have_raw)
+					break;
 			}
-			if (m_load_eta_shown < 0.0f)
-				m_load_eta_shown = rem;
-			else
-				m_load_eta_shown += (rem - m_load_eta_shown) *
-						std::clamp(real_dt * 2.5f, 0.0f, 1.0f);
-			eta_secs = m_load_eta_shown;
+		}
+		const float dt_rate = std::clamp(
+				(float)(now_ms - m_load_stage_last_rate_ms) / 1000.0f, 0.0f, 2.0f);
+		if (have_raw && raw_rate > 0.0f && dt_rate > 0.0f) {
+			m_load_stage_last_rate_ms = now_ms;
+			if (!m_load_stage_has_rate || m_load_stage_rate <= 0.0f) {
+				m_load_stage_rate = raw_rate;
+				m_load_stage_has_rate = true;
+			} else {
+				// Slow down slowly (one slow file must not make the ETA
+				// jump up), speed up a little faster.
+				const float tau = (raw_rate < m_load_stage_rate) ? 8.0f : 3.0f;
+				const float alpha = 1.0f - std::exp(-dt_rate / tau);
+				m_load_stage_rate += (raw_rate - m_load_stage_rate) * alpha;
+			}
+		} else if (m_load_stage_has_rate && dt_rate > 0.0f &&
+				now_ms - m_load_stage_last_progress_ms > 6000) {
+			// Stalled: lower the stale rate gently.
+			m_load_stage_last_rate_ms = now_ms;
+			m_load_stage_rate *= std::exp(-dt_rate / 10.0f);
+		}
+
+		// Remaining time for the current step.
+		float current_rem = -1.0f;
+		const bool stalled = (has_range || use_bytes) &&
+				now_ms - m_load_stage_last_progress_ms > 8000;
+		if (use_bytes) {
+			if (!stalled && m_load_stage_has_rate && m_load_stage_rate > 64.0f) {
+				if (stage_bytes_remaining > 0)
+					current_rem = (float)stage_bytes_remaining / m_load_stage_rate;
+				else if (m_load_stage_progress >= 0.99f)
+					current_rem = 0.0f;
+			}
+		} else if (!stalled && has_range && m_load_stage_has_rate &&
+				m_load_stage_rate > 0.0005f) {
+			current_rem = std::max(0.0f, 1.0f - m_load_stage_progress) /
+					m_load_stage_rate;
+		}
+		if (current_rem < 0.0f && !use_bytes && !stalled && info && info->has_prior) {
+			// No usable progress yet: use the typical duration of this step
+			// from past loads, if it is reasonable (not far exceeded).
+			float prior = 0.0f;
+			const std::string skey = std::string("lp_eta_dur_") + info->key;
+			if (g_settings->getFloatNoEx(skey, prior) &&
+					prior >= 0.05f && prior <= 300.0f) {
+				const float elapsed =
+						(float)(now_ms - m_load_stage_start_ms) / 1000.0f;
+				if (elapsed <= prior * 2.5f + 5.0f)
+					current_rem = std::max(prior - elapsed, 0.25f);
+			}
+		}
+
+		// Typical durations of the steps still to come (per step history).
+		float future_rem = 0.0f;
+		if (info) {
+			bool after = false;
+			for (int i = 0; i < g_lp_load_stage_count; i++) {
+				const LPLoadStageInfo &si = g_lp_load_stages[i];
+				if (&si == info) {
+					after = true;
+					continue;
+				}
+				if (!after || !si.has_prior)
+					continue;
+				float dur = 0.0f;
+				const std::string skey = std::string("lp_eta_dur_") + si.key;
+				if (g_settings->getFloatNoEx(skey, dur) &&
+						dur >= 0.05f && dur <= 300.0f)
+					future_rem += dur;
+			}
+		}
+
+		const float eta_full = (current_rem >= 0.0f) ?
+				current_rem + future_rem : -1.0f;
+		if (eta_full >= 3.0f) {
+			const double new_deadline =
+					(double)now_ms + (double)eta_full * 1000.0;
+			if (!m_load_eta_valid) {
+				m_load_eta_deadline_ms = new_deadline;
+				m_load_eta_valid = true;
+			} else {
+				const double diff = new_deadline - m_load_eta_deadline_ms;
+				// Longer estimate: move slowly (no jump when a file is
+				// slow). Shorter estimate: follow faster.
+				const double k = (diff > 0.0) ?
+						std::clamp((double)real_dt * 0.12, 0.0, 1.0) :
+						std::clamp((double)real_dt * 0.60, 0.0, 1.0);
+				m_load_eta_deadline_ms += diff * k;
+			}
+			const double rem_ms = m_load_eta_deadline_ms - (double)now_ms;
+			if (rem_ms >= 3000.0) {
+				eta_secs = (float)(rem_ms / 1000.0);
+			} else if (rem_ms < 0.0) {
+				// Too optimistic: hide, the next estimate starts fresh.
+				m_load_eta_valid = false;
+			}
+		} else {
+			m_load_eta_valid = false;
 		}
 	}
 
@@ -515,28 +754,51 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	if (!step.empty())
 		status << step << L" - ";
 	status << shown_percent << L"%";
-	if (!m_load_session_done && eta_secs >= 0.0f) {
-		float secs = std::clamp(eta_secs, 5.0f, 3600.0f);
-		int s;
-		if (secs < 10.0f)
-			s = (int)std::lround(secs);
-		else if (secs < 60.0f)
-			s = (int)(std::lround(secs / 5.0f) * 5.0f);
-		else
-			s = (int)(std::lround(secs / 10.0f) * 10.0f);
-		status << L" - ~";
-		if (s < 60) {
-			status << s << L" s";
-		} else {
-			int m = s / 60, r = s % 60;
-			if (r >= 50) {
-				m++;
-				r = 0;
-			}
-			status << m << L" min";
-			if (r > 0)
-				status << L" " << r << L" s";
+	if (!m_load_session_done && !eta_indef && eta_secs >= 3.0f) {
+		// Coarse rounded values: an estimate that is not precise must not
+		// jump between two numbers.
+		if (m_load_eta_shown_ms == 0 || now_ms - m_load_eta_shown_ms >= 400) {
+			const float raw = eta_secs;
+			float step_secs;
+			if (raw < 10.0f)
+				step_secs = 1.0f;
+			else if (raw < 60.0f)
+				step_secs = 5.0f;
+			else if (raw < 180.0f)
+				step_secs = 15.0f;
+			else if (raw < 600.0f)
+				step_secs = 30.0f;
+			else
+				step_secs = 60.0f;
+			float q = std::round(raw / step_secs) * step_secs;
+			if (q > 3600.0f)
+				q = 3600.0f;
+			// Move up to a bigger value only when the estimate is clearly
+			// above it; moving down is allowed at once.
+			if (m_load_eta_display_secs > 0.0f && q > m_load_eta_display_secs &&
+					raw < m_load_eta_display_secs + step_secs * 0.85f)
+				q = m_load_eta_display_secs;
+			if (q < 4.0f)
+				q = 0.0f;
+			m_load_eta_display_secs = q;
+			m_load_eta_shown_ms = now_ms;
 		}
+		if (m_load_eta_display_secs >= 4.0f) {
+			const int s = (int)std::lround(m_load_eta_display_secs);
+			status << L" - ~";
+			if (s < 60) {
+				status << s << L" s";
+			} else {
+				const int m = s / 60;
+				const int r = s % 60;
+				status << m << L" min";
+				if (r > 0)
+					status << L" " << r << L" s";
+			}
+		}
+	} else {
+		m_load_eta_display_secs = 0.0f;
+		m_load_eta_shown_ms = 0;
 	}
 
 	const s32 W = (s32)screensize.X;

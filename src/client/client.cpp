@@ -1930,17 +1930,17 @@ void Client::afterContentReceived()
 
 	infostream<<"- Rebuilding images and textures"<<std::endl;
 	m_rendering_engine->draw_load_screen(wstrgettext("Loading textures..."),
-			guienv, m_tsrc, 0, 66);
+			guienv, m_tsrc, 0, 65);
 	m_tsrc->rebuildImagesAndTextures();
 
 	infostream<<"- Rebuilding shaders"<<std::endl;
 	m_rendering_engine->draw_load_screen(wstrgettext("Rebuilding shaders..."),
-			guienv, m_tsrc, 0, 68);
+			guienv, m_tsrc, 0, 67);
 	m_shsrc->rebuildShaders();
 
 	infostream<<"- Updating node aliases"<<std::endl;
 	m_rendering_engine->draw_load_screen(wstrgettext("Initializing nodes..."),
-			guienv, m_tsrc, 0, 70);
+			guienv, m_tsrc, 0, 69);
 	m_nodedef->updateAliases(m_itemdef);
 	// Apply texture overrides from texturepack/override.txt
 	for (const std::string &path : getTexturePathsReversed()) {

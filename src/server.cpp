@@ -464,6 +464,8 @@ Server::~Server()
 
 void Server::init()
 {
+	// LuaCraft: startup progress milestones for the loading screen ETA.
+	m_startup_progress.store(2);
 	infostream << "Server created for gameid \"" << m_gamespec.id << "\"";
 	if (m_simple_singleplayer_mode)
 		infostream << " in simple singleplayer mode" << std::endl;
@@ -483,6 +485,7 @@ void Server::init()
 		throw ServerError(std::string("Failed to initialize world: ") + e.what());
 	}
 
+	m_startup_progress.store(8);
 	// Create emerge manager
 	m_emerge = std::make_unique<EmergeManager>(this, m_metrics_backend.get());
 
@@ -502,10 +505,12 @@ void Server::init()
 		throw ServerError(error);
 	}
 
+	m_startup_progress.store(12);
 	//lock environment
 	EnvAutoLock envlock(this);
 
 	// Create the Map (loads map_meta.txt, overriding configured mapgen params)
+	m_startup_progress.store(15);
 	std::unique_ptr<ServerMap> startup_server_map;
 	try {
 		startup_server_map = std::make_unique<ServerMap>(m_path_world, this,
@@ -516,6 +521,7 @@ void Server::init()
 			"corrupted or in an unsupported format.\n") + e.what());
 	}
 
+	m_startup_progress.store(28);
 	// Initialize scripting
 	infostream << "Server: Initializing Lua" << std::endl;
 
@@ -525,14 +531,17 @@ void Server::init()
 	m_inventory_mgr = std::make_unique<ServerInventoryManager>();
 
 	m_script->loadBuiltin();
+	m_startup_progress.store(33);
 
 	m_gamespec.checkAndLog();
-	m_modmgr->loadMods(*m_script);
+	m_modmgr->loadMods(*m_script, &m_startup_progress);
 
 	m_script->saveGlobals();
+	m_startup_progress.store(88);
 
 	// Read Textures and calculate sha1 sums
 	fillMediaCache();
+	m_startup_progress.store(92);
 
 	// Apply item aliases in the node definition manager
 	m_nodedef->updateAliases(m_itemdef);
@@ -561,6 +570,7 @@ void Server::init()
 	m_env = new ServerEnvironment(std::move(startup_server_map),
 		this, m_metrics_backend.get());
 	m_env->init();
+	m_startup_progress.store(95);
 
 	m_inventory_mgr->setEnv(m_env);
 	m_clients.setEnv(m_env);
@@ -570,6 +580,7 @@ void Server::init()
 	if (!servermap.settings_mgr.makeMapgenParams())
 		FATAL_ERROR("Couldn't create any mapgen type");
 	m_emerge->initMapgens(servermap.getMapgenParams());
+	m_startup_progress.store(97);
 
 	if (g_settings->getBool("enable_rollback_recording")) {
 		// Create rollback manager
@@ -593,6 +604,7 @@ void Server::init()
 	m_max_chatmessage_length = g_settings->getU16("chat_message_max_size");
 	m_csm_restriction_flags = g_settings->getU64("csm_restriction_flags");
 	m_csm_restriction_noderange = g_settings->getU32("csm_restriction_noderange");
+	m_startup_progress.store(98);
 }
 
 void Server::start()

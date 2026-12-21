@@ -10,6 +10,9 @@
 #include "gettext.h"
 #include "lua_api/l_internal.h"
 #include "porting.h"
+#ifdef __ANDROID__
+#include "porting_android.h"
+#endif
 #include <cstdlib>
 
 
@@ -83,10 +86,54 @@ int ModApiMenuCommon::l_reload_language(lua_State *L)
 }
 
 
+// LuaCraft: encrypted local vault for saved server logins.
+int ModApiMenuCommon::l_lp_vault_set(lua_State *L)
+{
+	const char *name = luaL_checkstring(L, 1);
+	size_t len = 0;
+	const char *value = luaL_checklstring(L, 2, &len);
+	bool ok = false;
+#ifdef __ANDROID__
+	ok = porting::vaultSet(name, std::string(value, len));
+#else
+	(void)len;
+#endif
+	lua_pushboolean(L, ok);
+	return 1;
+}
+
+int ModApiMenuCommon::l_lp_vault_get(lua_State *L)
+{
+	const char *name = luaL_checkstring(L, 1);
+	std::string value;
+#ifdef __ANDROID__
+	if (porting::vaultGet(name, value)) {
+		lua_pushlstring(L, value.data(), value.size());
+		return 1;
+	}
+#endif
+	lua_pushnil(L);
+	return 1;
+}
+
+int ModApiMenuCommon::l_lp_vault_delete(lua_State *L)
+{
+	const char *name = luaL_checkstring(L, 1);
+#ifdef __ANDROID__
+	porting::vaultDelete(name);
+#endif
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+
 void ModApiMenuCommon::Initialize(lua_State *L, int top)
 {
 	API_FCT(gettext);
 	API_FCT(reload_language);
+	API_FCT(lp_vault_set);
+	API_FCT(lp_vault_get);
+	API_FCT(lp_vault_delete);
 	API_FCT(get_active_driver);
 	API_FCT(driver_supports_shadows);
 	API_FCT(irrlicht_device_supports_touch);

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "content/mod_configuration.h"
+#include <atomic>
 
 class ServerScripting;
 
@@ -32,7 +33,8 @@ public:
 	*/
 	explicit ServerModManager(std::nullptr_t) {};
 
-	void loadMods(ServerScripting &script);
+	// progress: optional startup progress counter (0..100), set while mods load.
+	void loadMods(ServerScripting &script, std::atomic<int> *progress = nullptr);
 	const ModSpec *getModSpec(const std::string &modname) const;
 	void getModNames(std::vector<std::string> &modlist) const;
 

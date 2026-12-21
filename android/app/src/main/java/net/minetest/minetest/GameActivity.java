@@ -27,11 +27,15 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.text.InputType;
+import android.util.Base64;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -46,8 +50,17 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 
 import java.io.File;
+import java.security.Key;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 // Native code finds these methods by name (see porting_android.cpp).
 // This annotation prevents the minifier/Proguard from mangling them.
@@ -269,6 +282,121 @@ public class GameActivity extends SDLActivity {
 		}
 
 		return langCode;
+	}
+
+	// -----------------------------------------------------------------------
+	// Encrypted local vault (saved server logins).
+	// Values are AES-GCM encrypted with a key that never leaves the Android
+	// Keystore. Strings are passed as hex to keep any UTF-8 text intact
+	// through JNI. Nothing is written in clear text.
+	// -----------------------------------------------------------------------
+	private static final String VAULT_PREFS = "luacraft_vault";
+	private static final String VAULT_KEY_ALIAS = "luacraft_vault_key";
+	private static final String VAULT_KEYSTORE = "AndroidKeyStore";
+	private SharedPreferences vaultPrefs;
+
+	private SharedPreferences getVaultPrefs() {
+		if (vaultPrefs == null)
+			vaultPrefs = getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE);
+		return vaultPrefs;
+	}
+
+	private SecretKey getOrCreateVaultKey() throws Exception {
+		KeyStore ks = KeyStore.getInstance(VAULT_KEYSTORE);
+		ks.load(null);
+		if (ks.containsAlias(VAULT_KEY_ALIAS)) {
+			Key k = ks.getKey(VAULT_KEY_ALIAS, null);
+			if (k instanceof SecretKey)
+				return (SecretKey) k;
+			ks.deleteEntry(VAULT_KEY_ALIAS);
+		}
+		KeyGenerator kg = KeyGenerator.getInstance(
+				KeyProperties.KEY_ALGORITHM_AES, VAULT_KEYSTORE);
+		kg.init(new KeyGenParameterSpec.Builder(VAULT_KEY_ALIAS,
+				KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+				.setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+				.setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+				.setKeySize(256)
+				.build());
+		return kg.generateKey();
+	}
+
+	private static byte[] hexToBytes(String s) {
+		if (s == null)
+			return new byte[0];
+		int n = s.length() / 2;
+		byte[] out = new byte[n];
+		for (int i = 0; i < n; i++) {
+			int hi = Character.digit(s.charAt(i * 2), 16);
+			int lo = Character.digit(s.charAt(i * 2 + 1), 16);
+			if (hi < 0 || lo < 0)
+				throw new IllegalArgumentException("bad hex");
+			out[i] = (byte) ((hi << 4) | lo);
+		}
+		return out;
+	}
+
+	private static String bytesToHex(byte[] b) {
+		char[] digits = "0123456789abcdef".toCharArray();
+		char[] out = new char[b.length * 2];
+		for (int i = 0; i < b.length; i++) {
+			int v = b[i] & 0xff;
+			out[i * 2] = digits[v >>> 4];
+			out[i * 2 + 1] = digits[v & 15];
+		}
+		return new String(out);
+	}
+
+	public synchronized boolean vaultSet(String nameHex, String valueHex) {
+		if (Build.VERSION.SDK_INT < 23)
+			return false;
+		try {
+			byte[] value = hexToBytes(valueHex);
+			SecretKey key = getOrCreateVaultKey();
+			byte[] iv = new byte[12];
+			new SecureRandom().nextBytes(iv);
+			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+			cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
+			byte[] ct = cipher.doFinal(value);
+			byte[] combined = new byte[iv.length + ct.length];
+			System.arraycopy(iv, 0, combined, 0, iv.length);
+			System.arraycopy(ct, 0, combined, iv.length, ct.length);
+			String stored = Base64.encodeToString(combined, Base64.NO_WRAP);
+			return getVaultPrefs().edit().putString(nameHex, stored).commit();
+		} catch (Exception e) {
+			Log.e("GameActivity", "vaultSet failed", e);
+			return false;
+		}
+	}
+
+	public synchronized String vaultGet(String nameHex) {
+		if (Build.VERSION.SDK_INT < 23)
+			return null;
+		try {
+			String stored = getVaultPrefs().getString(nameHex, null);
+			if (stored == null)
+				return null;
+			byte[] combined = Base64.decode(stored, Base64.NO_WRAP);
+			if (combined.length < 28)
+				return null;
+			byte[] iv = Arrays.copyOfRange(combined, 0, 12);
+			byte[] ct = Arrays.copyOfRange(combined, 12, combined.length);
+			SecretKey key = getOrCreateVaultKey();
+			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+			cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+			return bytesToHex(cipher.doFinal(ct));
+		} catch (Exception e) {
+			Log.e("GameActivity", "vaultGet failed", e);
+			return null;
+		}
+	}
+
+	public synchronized void vaultDelete(String nameHex) {
+		try {
+			getVaultPrefs().edit().remove(nameHex).commit();
+		} catch (Exception e) {
+			Log.e("GameActivity", "vaultDelete failed", e);
+		}
 	}
 
 	public boolean hasPhysicalKeyboard() {

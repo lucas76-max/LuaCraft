@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <deque>
 #include <vector>
 #include <memory>
 #include <string>
@@ -123,10 +124,16 @@ public:
 
 	// If "indef_pos" is given, the value of "percent" is ignored and an indefinite
 	// progress bar is drawn.
+	// `stage` is an optional stable key for the current loading step (for
+	// example "media"). When null it is derived from `percent`.
+	// `stage_bytes_done`/`stage_bytes_remaining` are optional byte progress
+	// values for steps measured in bytes (media download).
 	void draw_load_screen(const std::wstring &text,
 			gui::IGUIEnvironment *guienv, ITextureSource *tsrc,
 			float dtime = 0, int percent = 0, float *indef_pos = nullptr,
-			const std::wstring &bottom_text = {});
+			const std::wstring &bottom_text = {},
+			const char *stage = nullptr, u64 stage_bytes_done = 0,
+			u64 stage_bytes_remaining = 0);
 
 	void draw_scene(video::SColor skycolor, bool show_hud,
 			bool draw_wield_tool, bool draw_crosshair);
@@ -185,6 +192,24 @@ private:
 	u64 m_load_bg_last_switch_ms = 0;
 	bool m_load_session_active = false;
 	bool m_load_session_done = false;
-	float m_load_eta_shown = -1.0f;
-	std::vector<std::pair<u64, float>> m_load_samples;
+
+	// LuaCraft: per-stage remaining time estimate.
+	struct LoadSample {
+		u64 ms = 0;
+		float progress = 0.0f;
+		u64 bytes = 0;
+	};
+	bool m_load_eta_valid = false;
+	double m_load_eta_deadline_ms = 0.0;
+	float m_load_eta_display_secs = 0.0f;
+	u64 m_load_eta_shown_ms = 0;
+	std::string m_load_stage;
+	u64 m_load_stage_start_ms = 0;
+	u64 m_load_stage_last_progress_ms = 0;
+	float m_load_stage_progress = 0.0f;
+	float m_load_stage_rate = 0.0f; // fraction/s or bytes/s, per stage
+	bool m_load_stage_has_rate = false;
+	u64 m_load_stage_last_rate_ms = 0;
+	u64 m_load_stage_last_bytes = 0;
+	std::deque<LoadSample> m_load_samples;
 };
