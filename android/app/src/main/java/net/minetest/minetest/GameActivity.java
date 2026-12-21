@@ -554,6 +554,11 @@ public class GameActivity extends SDLActivity {
 						if (vname.startsWith("v") || vname.startsWith("V"))
 							vname = vname.substring(1);
 						vcode = parseVersionCode(tag);
+						// Plain tags such as "V0" have no numeric version: compare the
+						// tag with the installed version name instead.
+						boolean plainTag = vcode <= 0 && !tag.isEmpty();
+						if (plainTag)
+							vname = tag;
 						notes = obj.optString("body", "");
 						JSONArray assets = obj.optJSONArray("assets");
 						if (assets != null) {
@@ -570,6 +575,9 @@ public class GameActivity extends SDLActivity {
 						}
 						if (apkUrl.isEmpty()) {
 							state = "uptodate";
+						} else if (plainTag) {
+							state = tag.equalsIgnoreCase(BuildConfig.VERSION_NAME)
+									? "uptodate" : "available";
 						} else if (vcode > BuildConfig.VERSION_CODE) {
 							state = "available";
 						} else {

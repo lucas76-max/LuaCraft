@@ -2759,7 +2759,7 @@ void GUILuantiPlusMenu::pollUpdate(u64 now)
 		m_update_url = g_settings->get("lp_update_url");
 		if (m_update_url.empty())
 			m_update_url = "https://api.github.com/repos/lucas76-max/"
-					"Luanti-client-android/releases/latest";
+					"LuaCraft/releases/latest";
 		m_update_state = "checking";
 		m_update_version.clear();
 		m_update_error.clear();

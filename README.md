@@ -119,8 +119,12 @@ Touch controls are adapted from Garud Client:
 - **Delete login**: asks for confirmation before removing a saved login.
 - **In-app update**: checks the latest GitHub release of this repository,
   downloads the APK and opens the Android installer. The default URL is
-  `https://api.github.com/repos/lucas76-max/Luanti-client-android/releases/latest`
-  and can be overridden with the setting `lp_update_url`.
+  `https://api.github.com/repos/lucas76-max/LuaCraft/releases/latest`
+  and can be overridden with the setting `lp_update_url`. The updater picks
+  the first release asset whose name ends with `.apk`. It compares the release
+  tag with the installed version. The `V0` tag matches the installed V0 app
+  (state "Up to date"). For the next release, use a higher tag such as `V1`
+  or `v1.0.0` so the app offers it.
 - **Interface scale**: `lp_ui_scale` and `gui_scaling` adapt the interface to
   the screen.
 - **Media bitrate**: limit the download quality of remote media.
@@ -147,7 +151,7 @@ texts and styles as the C++ code). They are not device screenshots.
 
 ## Install the APK
 
-1. Open the [Releases page](https://github.com/lucas76-max/Luanti-client-android/releases/latest).
+1. Open the [Releases page](https://github.com/lucas76-max/LuaCraft/releases/latest).
 2. Download `LuaCraft-V0-arm64-v8a-release.apk`.
 3. Allow installation from unknown sources for your browser or file manager.
 4. Open the APK and install it.
@@ -161,8 +165,8 @@ and saved logins). Back up your worlds first.
 Release V0:
 
 - File: `LuaCraft-V0-arm64-v8a-release.apk`
-- Size: 20,966,002 bytes
-- SHA-256: `7dcfa61fceae4f2ed615d99dcfdf64de7a6c765f7c18e108f043cbea63434521`
+- Size: 20,961,176 bytes
+- SHA-256: `64c570769396af227eb3c9f4ccc4ecb76bbc614580d86fdb1a18c57997a77834`
 - Package `org.luantiplus.client`, `versionName V0`, `versionCode 1`
 - Signed with the LuaCraft release key (APK signature scheme v1 and v2)
 - `android:debuggable` is not set
@@ -324,7 +328,7 @@ See `CREDITS.md` for the complete list of third-party assets and authors, and
 ## Report a bug
 
 Open an issue on GitHub:
-<https://github.com/lucas76-max/Luanti-client-android/issues>
+<https://github.com/lucas76-max/LuaCraft/issues>
 
 Please include:
 
