@@ -1034,6 +1034,15 @@ bool Game::connectToServer(const GameStartData &start_data,
 	client->migrateModStorage();
 	client->m_simple_singleplayer_mode = simple_singleplayer_mode;
 	client->m_internal_server = !!server;
+	// LuaCraft: keep the local world name for the pause menu.
+	{
+		const std::string &wp = start_data.world_spec.path;
+		if (!wp.empty()) {
+			size_t pos = wp.find_last_of("/\\");
+			client->setWorldName(pos == std::string::npos ? wp :
+					wp.substr(pos + 1));
+		}
+	}
 
 	/*
 		Wait for server to accept connection

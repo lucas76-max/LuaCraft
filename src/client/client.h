@@ -429,6 +429,22 @@ public:
 		return m_address_name;
 	}
 
+	// LuaCraft: player and world shown in the native pause menu.
+	const std::string &getPlayerName() const
+	{
+		return m_playername;
+	}
+
+	const std::string &getWorldName() const
+	{
+		return m_world_name;
+	}
+
+	void setWorldName(const std::string &name)
+	{
+		m_world_name = name;
+	}
+
 	inline u64 getCSMRestrictionFlags() const
 	{
 		return m_csm_restriction_flags;
@@ -520,6 +536,7 @@ private:
 	std::unique_ptr<ParticleManager> m_particle_manager;
 	std::unique_ptr<con::IConnection> m_con;
 	std::string m_address_name;
+	std::string m_world_name;
 	ELoginRegister m_allow_login_or_register = ELoginRegister::Any;
 	Camera *m_camera = nullptr;
 	std::unique_ptr<Minimap> m_minimap;

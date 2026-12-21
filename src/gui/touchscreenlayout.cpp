@@ -14,6 +14,9 @@
 #include "IGUIStaticText.h"
 #include "util/enum_string.h"
 
+#include <algorithm>
+#include <cmath>
+
 const struct EnumString es_TouchInteractionStyle[] =
 {
 	{TAP, "tap"},
@@ -167,9 +170,12 @@ bool ButtonLayout::isButtonRequired(touch_gui_button_id id)
 
 s32 ButtonLayout::getButtonSize(v2u32 screensize)
 {
-	return std::min(screensize.Y / 4.5f,
+	const f32 base = std::min((f32)screensize.Y / 4.5f,
 			RenderingEngine::getDisplayDensity() * 61.0f *
 					g_settings->getFloat("hud_scaling"));
+	const f32 scale = g_settings->exists("lp_touch_scale") ?
+			g_settings->getFloat("lp_touch_scale", 0.6f, 1.6f) : 1.0f;
+	return (s32)std::max<f32>(24.0f, std::round(base * scale));
 }
 
 // LuaCraft default touch layout: exact port of Garud Client's getButtonRect()

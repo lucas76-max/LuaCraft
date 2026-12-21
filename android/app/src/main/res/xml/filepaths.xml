@@ -1,3 +1,4 @@
 <paths>
 	<external-files-path path="Minetest/" name="minetest" />
+	<external-files-path path="updates/" name="updates" />
 </paths>

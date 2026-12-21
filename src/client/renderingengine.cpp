@@ -754,6 +754,21 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	if (!step.empty())
 		status << step << L" - ";
 	status << shown_percent << L"%";
+	// LuaCraft: show the measured download speed during the media step.
+	if (cur_stage == "media" && !m_load_session_done &&
+			m_load_stage_has_rate && m_load_stage_rate > 64.0f &&
+			now_ms - m_load_stage_last_progress_ms <= 6000) {
+		if (m_load_stage_rate >= 1048576.0f) {
+			const long long tenths = std::llround(
+					(double)m_load_stage_rate / 1048576.0 * 10.0);
+			status << L" - " << (tenths / 10) << L"," << (tenths % 10) <<
+					L" Mo/s";
+		} else {
+			const long long kbs = std::llround(
+					(double)m_load_stage_rate / 1024.0);
+			status << L" - " << kbs << L" Ko/s";
+		}
+	}
 	if (!m_load_session_done && !eta_indef && eta_secs >= 3.0f) {
 		// Coarse rounded values: an estimate that is not precise must not
 		// jump between two numbers.
@@ -837,9 +852,12 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	// so text stays proportional to the screen on high density phones.
 	const float density = std::max(0.25f, RenderingEngine::getDisplayDensity() *
 			g_settings->getFloat("gui_scaling"));
+	// LuaCraft: interface scale (native loading screen text).
+	const float ui_scale = std::clamp(
+			g_settings->getFloat("lp_ui_scale", 0.7f, 1.4f), 0.7f, 1.4f);
 	const auto make_font = [&](float px, bool bold) -> gui::IGUIFont * {
 		const unsigned int sz = (unsigned int)std::max(1.0f,
-				std::round(px / density));
+				std::round(px * ui_scale / density));
 		return g_fontengine->getFont(FontSpec(sz, FM_Standard, bold, false));
 	};
 	const s32 pad = std::max<s32>(14, (s32)(H * 0.042f));

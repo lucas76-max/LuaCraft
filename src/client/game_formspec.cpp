@@ -382,12 +382,28 @@ void GameFormSpec::showPauseMenu()
 		mode_text = strgettext("Singleplayer");
 	}
 
+	// Server / world / account lines for the pause menu.
+	std::vector<std::string> info_lines;
+	if (address.empty() && !m_client->getWorldName().empty())
+		info_lines.push_back(std::string(strgettext("World")) + ": " +
+				m_client->getWorldName());
+	if (!address.empty()) {
+		std::string srv = std::string(strgettext("Server")) + ": " + address;
+		const u16 port = m_client->getServerAddress().getPort();
+		if (port != 0)
+			srv += ":" + std::to_string(port);
+		info_lines.push_back(srv);
+	}
+	if (!m_client->getPlayerName().empty())
+		info_lines.push_back(std::string(strgettext("Account")) + ": " +
+				m_client->getPlayerName());
+
 	// Native pause menu: text actions on the left over a dark gradient,
 	// slide-in arrival animation. Settings and Change Password open their
 	// own dialogs above this menu; the game stays paused.
 	GUILuaCraftPauseMenu *menu = new GUILuaCraftPauseMenu(
 			m_rendering_engine->get_gui_env(), guiroot, -1, &g_menumgr,
-			simple_singleplayer_mode, mode_text, [this]() {
+			simple_singleplayer_mode, mode_text, info_lines, [this]() {
 				m_pause_menu = nullptr;
 			});
 	menu->drop();

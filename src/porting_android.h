@@ -98,6 +98,13 @@ bool vaultSet(const std::string &name, const std::string &value);
 bool vaultGet(const std::string &name, std::string &value);
 void vaultDelete(const std::string &name);
 
+// LuaCraft in-app updater (Android). updateCheck() and updateDownload() run
+// in the background; updateStatus() returns a small JSON object without I/O.
+void updateCheck(const std::string &url);
+std::string updateStatus();
+void updateDownload();
+void updateInstall();
+
 float getDisplayDensity();
 v2u32 getDisplaySize();
 

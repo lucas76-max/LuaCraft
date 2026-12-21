@@ -551,6 +551,11 @@ void set_default_settings()
 	settings->setDefault("dpi_change_notifier", "0"); // (not a real setting)
 
 	settings->setDefault("touch_layout", "");
+	// LuaCraft: touch controls customization and interface scale.
+	settings->setDefault("lp_touch_scale", "1.0");
+	settings->setDefault("lp_touch_opacity", "1.0");
+	settings->setDefault("lp_ui_scale", "1.0");
+	settings->setDefault("lp_update_url", "");
 	settings->setDefault("touchscreen_sensitivity", "0.2");
 	settings->setDefault("touchscreen_threshold", "20");
 	settings->setDefault("touch_long_tap_delay", "500");

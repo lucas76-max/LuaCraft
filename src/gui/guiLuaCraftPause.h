@@ -18,7 +18,9 @@ class GUILuaCraftPauseMenu : public GUIModalMenu
 public:
 	GUILuaCraftPauseMenu(gui::IGUIEnvironment *env, gui::IGUIElement *parent,
 			s32 id, IMenuManager *menumgr, bool simple_singleplayer,
-			const std::string &mode_text, std::function<void()> on_close);
+			const std::string &mode_text,
+			const std::vector<std::string> &info_lines,
+			std::function<void()> on_close);
 	~GUILuaCraftPauseMenu() override;
 
 	void regenerateGui(v2u32 screensize) override;
@@ -43,6 +45,8 @@ private:
 	std::vector<core::rect<s32>> m_item_rects;
 	std::function<void()> m_on_close;
 	std::string m_mode_text;
+	std::vector<std::string> m_info_lines;
+	int m_gp_index = 0;
 	u64 m_open_ms = 0;
 	v2s32 m_pointer;
 	std::string m_pressed;

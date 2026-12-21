@@ -113,6 +113,99 @@ local function load()
 		end,
 	}
 
+	-- LuaCraft: quick in-game settings, touch controls, gamepad and
+	-- interface scale pages. They appear in the General group, in this order.
+	add_page({
+		id = "ingame",
+		title = "In-game",
+		section = nil,
+		content = {
+			{
+				id = "__ingame",
+				query_text = "in-game en jeu quick settings viewing range distance de vue sensitivity sensibilite debug fps autojump double tap",
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("In-game") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+			"viewing_range",
+			"mouse_sensitivity",
+			"touchscreen_sensitivity",
+			"touch_controls",
+			"autojump",
+			"doubletap_jump",
+			"show_debug",
+			"fps_max",
+		},
+	})
+
+	add_page({
+		id = "touch",
+		title = "Touch controls",
+		section = nil,
+		content = {
+			{
+				id = "__touch",
+				query_text = "touch controls commandes tactiles layout disposition button size taille boutons opacity transparence joystick touchscreen tactile",
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("Touch controls") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+			"fixed_virtual_joystick",
+			"virtual_joystick_triggers_aux1",
+			"touch_long_tap_delay",
+			"touchscreen_threshold",
+		},
+	})
+
+	add_page({
+		id = "gamepad",
+		title = "Gamepad",
+		section = nil,
+		content = {
+			{
+				id = "__gamepad",
+				query_text = "gamepad manette bluetooth controller joystick dead zone sensitivity sensibilite buttons boutons",
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("Gamepad") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+			"joystick_inner_deadzone",
+			"joystick_outer_deadzone",
+			"joystick_frustum_sensitivity",
+			"repeat_joystick_button_time",
+		},
+	})
+
+	add_page({
+		id = "interface",
+		title = "Interface",
+		section = nil,
+		content = {
+			{
+				id = "__interface",
+				query_text = "interface echelle scale taille size font police hud name tags",
+				get_formspec = function(self, avail_w)
+					return "label[0,0;" .. fgettext("Interface") .. "]", 0.4
+				end,
+				on_submit = function(self, fields)
+					return false
+				end,
+			},
+			"font_size",
+			"hud_scaling",
+			"show_nametag_backgrounds",
+		},
+	})
+
 	-- LuaCraft: dedicated page with a direct language picker.
 	-- The title is kept as English msgid and translated when rendered.
 	add_page({
@@ -305,9 +398,34 @@ local function load()
 end
 
 
+-- LuaCraft: extra search keywords for the settings shown on the new
+-- dedicated pages (English msgids and French words).
+local lp_setting_keywords = {
+	viewing_range = "in-game en jeu quick distance de vue",
+	mouse_sensitivity = "in-game en jeu sensitivity sensibilite",
+	touchscreen_sensitivity = "in-game en jeu touch tactile sensitivity sensibilite",
+	touch_controls = "in-game en jeu touch tactile",
+	autojump = "in-game en jeu",
+	doubletap_jump = "in-game en jeu fly vol",
+	show_debug = "in-game en jeu debug fps",
+	fps_max = "in-game en jeu fps",
+	fixed_virtual_joystick = "touch tactile joystick commandes",
+	virtual_joystick_triggers_aux1 = "touch tactile joystick",
+	touch_long_tap_delay = "touch tactile",
+	touchscreen_threshold = "touch tactile",
+	joystick_inner_deadzone = "gamepad manette bluetooth controller joystick",
+	joystick_outer_deadzone = "gamepad manette bluetooth controller joystick",
+	joystick_frustum_sensitivity = "gamepad manette bluetooth controller joystick sensitivity sensibilite",
+	repeat_joystick_button_time = "gamepad manette bluetooth controller joystick",
+	font_size = "interface echelle scale size police",
+	hud_scaling = "interface echelle scale hud",
+	show_nametag_backgrounds = "interface name tags",
+}
+
 -- See if setting matches keywords
 local function get_setting_match_weight(entry, query_keywords)
 	local setting_score = 0
+	local extra = lp_setting_keywords[entry.name]
 	for _, keyword in ipairs(query_keywords) do
 		if string.find(entry.name:lower(), keyword, 1, true) then
 			setting_score = setting_score + 1
@@ -320,6 +438,10 @@ local function get_setting_match_weight(entry, query_keywords)
 
 		if entry.comment and
 				string.find(fgettext_ne(entry.comment):lower(), keyword, 1, true) then
+			setting_score = setting_score + 1
+		end
+
+		if extra and string.find(extra, keyword, 1, true) then
 			setting_score = setting_score + 1
 		end
 	end
@@ -351,7 +473,7 @@ local function filter_page_content(page, query_keywords)
 			for _, keyword in ipairs(query_keywords) do
 				local text = content.query_text:lower()
 				if string.find(text, keyword, 1, true) then
-					max_weight = math.max(max_weight, 1)
+					max_weight = math.max(max_weight, 2)
 					retval[i] = content
 					i = i + 1
 					break
@@ -1019,6 +1141,40 @@ local function get_formspec_lp(dialogdata, lp)
 	local text_w = ctrl_x - cpad - 0.30
 	local cy = 0.0
 
+	local function lp_add_card(parts, ry)
+		local card_h = ry + 0.14
+		add(lp.bg(0, cy, card_w, card_h, "dark"))
+		for _, p in ipairs(parts) do
+			add(p)
+		end
+		cy = cy + card_h + 0.16
+	end
+
+	local function lp_add_note(parts, ry, text, inner_w, color)
+		for _, line in ipairs(lp_wrap(fgettext(text), inner_w, 1.0)) do
+			parts[#parts + 1] = lp.label(cpad, cy + ry, line,
+				{ size = "*1.0", color = color or C.muted })
+			ry = ry + 0.80
+		end
+		return ry
+	end
+
+	local function lp_add_choice_row(parts, ry, items, inner_w)
+		local n = #items
+		local gap = 0.14
+		local bw = (inner_w - gap * (n - 1)) / n
+		local bh = 1.30
+		for k, item in ipairs(items) do
+			local bx = cpad + (k - 1) * (bw + gap)
+			parts[#parts + 1] = lp.btn_style(item[1],
+				item[3] and "primary" or "ghost", ";font_size=*0.95")
+			parts[#parts + 1] = "button[" ..
+				lp.rect(bx, cy + ry, bw, bh) .. ";" .. item[1] .. ";" ..
+				lp_esc(item[2]) .. "]"
+		end
+		return ry + bh
+	end
+
 	for i, comp in ipairs(comps) do
 		local setting = comp.setting
 		local ctype = setting and setting.type or nil
@@ -1095,7 +1251,7 @@ local function get_formspec_lp(dialogdata, lp)
 			end
 			cy = cy + card_h + 0.16
 
-		elseif comp.id == "__logins" then
+				elseif comp.id == "__logins" then
 			local inner_w = card_w - 2 * cpad
 			local parts = {}
 			local ry = 0.26
@@ -1134,23 +1290,49 @@ local function get_formspec_lp(dialogdata, lp)
 						ry = ry + 0.80
 					end
 				else
+					local pending = dialogdata.pending_login_del
 					local entry_h = 1.34
+					local pending_h = 2.52
 					local del_w = math.min(2.6, inner_w * 0.28)
 					for idx, e in ipairs(entries) do
+						local is_pending = pending and pending.address == e.address and
+							tonumber(pending.port) == tonumber(e.port) and
+							(pending.name or "") == (e.name or "")
+						local row_h = is_pending and pending_h or entry_h
 						parts[#parts + 1] = lp.bg(0.10, cy + ry, card_w - 0.20,
-							entry_h, "card")
+							row_h, "card")
 						parts[#parts + 1] = lp.label(cpad, cy + ry + 0.16,
 							e.address .. ":" .. tostring(e.port),
 							{ size = "*1.08", bold = true, color = C.title })
-						parts[#parts + 1] = lp.label(cpad, cy + ry + 0.76,
+						parts[#parts + 1] = lp.label(cpad, cy + ry + 0.72,
 							(e.name ~= "" and e.name or "-"),
 							{ size = "*0.95", color = C.muted })
-						parts[#parts + 1] = lp.btn_style("lp_login_del_" .. idx,
-							"ghost", ";font_size=*1.0")
-						parts[#parts + 1] = "button[" ..
-							lp.rect(card_w - cpad - del_w, cy + ry + 0.15, del_w, 1.04) ..
-							";lp_login_del_" .. idx .. ";" .. lp_esc(fgettext("Delete")) .. "]"
-						ry = ry + entry_h + 0.14
+						if is_pending then
+							parts[#parts + 1] = lp.label(cpad, cy + ry + 1.16,
+								fgettext("Delete this saved login?"),
+								{ size = "*1.00", color = C.title })
+							local btn_w = math.min(2.7, (inner_w - 0.18) / 2)
+							local btn_y = cy + ry + 1.56
+							local yes_x = card_w - cpad - btn_w
+							local no_x = yes_x - btn_w - 0.18
+							parts[#parts + 1] = lp.btn_style("lp_login_del_no",
+								"ghost", ";font_size=*1.0")
+							parts[#parts + 1] = "button[" ..
+								lp.rect(no_x, btn_y, btn_w, 0.92) ..
+								";lp_login_del_no;" .. lp_esc(fgettext("Cancel")) .. "]"
+							parts[#parts + 1] = lp.btn_style("lp_login_del_yes",
+								"primary", ";font_size=*1.0")
+							parts[#parts + 1] = "button[" ..
+								lp.rect(yes_x, btn_y, btn_w, 0.92) ..
+								";lp_login_del_yes;" .. lp_esc(fgettext("Delete")) .. "]"
+						else
+							parts[#parts + 1] = lp.btn_style("lp_login_del_" .. idx,
+								"ghost", ";font_size=*1.0")
+							parts[#parts + 1] = "button[" ..
+								lp.rect(card_w - cpad - del_w, cy + ry + 0.15, del_w, 1.04) ..
+									";lp_login_del_" .. idx .. ";" .. lp_esc(fgettext("Delete")) .. "]"
+						end
+						ry = ry + row_h + 0.14
 					end
 				end
 			end
@@ -1160,6 +1342,105 @@ local function get_formspec_lp(dialogdata, lp)
 				add(p)
 			end
 			cy = cy + card_h + 0.16
+
+		elseif comp.id == "__ingame" then
+			local inner_w = card_w - 2 * cpad
+			local parts = {}
+			local ry = 0.24
+			local vr = math.floor((tonumber(core.settings:get("viewing_range")) or 200) + 0.5)
+			vr = math.max(20, math.min(4000, vr))
+			parts[#parts + 1] = lp.label(cpad, cy + ry, fgettext("Quick settings"),
+				{ size = "*1.15", bold = true, color = C.title })
+			ry = ry + 0.66
+			parts[#parts + 1] = lp.label(cpad, cy + ry,
+				fgettext("Viewing range") .. ": " .. tostring(vr),
+				{ size = "*1.05", color = C.muted })
+			ry = ry + 0.66
+			local bw = math.min(5.2, (inner_w - 0.18) / 2)
+			parts[#parts + 1] = lp.btn_style("lp_view_minus", "ghost", ";font_size=*1.05")
+			parts[#parts + 1] = "button[" .. lp.rect(cpad, cy + ry, bw, 1.22) ..
+				";lp_view_minus;" .. lp_esc(fgettext("Viewing range") .. " -") .. "]"
+			parts[#parts + 1] = lp.btn_style("lp_view_plus", "ghost", ";font_size=*1.05")
+			parts[#parts + 1] = "button[" .. lp.rect(cpad + bw + 0.18, cy + ry, bw, 1.22) ..
+				";lp_view_plus;" .. lp_esc(fgettext("Viewing range") .. " +") .. "]"
+			ry = ry + 1.22 + 0.18
+			ry = lp_add_note(parts, ry, "These settings apply in game.", inner_w, C.faint)
+			lp_add_card(parts, ry)
+
+		elseif comp.id == "__touch" then
+			local inner_w = card_w - 2 * cpad
+			local parts = {}
+			local ry = 0.24
+			ry = lp_add_note(parts, ry,
+				"Customize the touch controls: layout, button size and opacity.",
+				inner_w, C.title)
+			ry = ry + 0.12
+			local edit_w = math.min(inner_w, 13.0)
+			parts[#parts + 1] = lp.btn_style("lp_touch_edit", "primary", ";font_size=*1.08")
+			parts[#parts + 1] = "button[" .. lp.rect(cpad, cy + ry, edit_w, 1.42) ..
+				";lp_touch_edit;" .. lp_esc(fgettext("Edit touch layout")) .. "]"
+			ry = ry + 1.42 + 0.24
+
+			local scale = tonumber(core.settings:get("lp_touch_scale")) or 1.0
+			parts[#parts + 1] = lp.label(cpad, cy + ry, fgettext("Button size"),
+				{ size = "*1.05", color = C.muted })
+			ry = ry + 0.58
+			local size_items = {
+				{ "lp_touch_size_1", fgettext("Small"), math.abs(scale - 0.85) < 0.03 },
+				{ "lp_touch_size_2", fgettext("Normal"), math.abs(scale - 1.0) < 0.03 },
+				{ "lp_touch_size_3", fgettext("Large"), math.abs(scale - 1.2) < 0.03 },
+				{ "lp_touch_size_4", fgettext("Very large"), math.abs(scale - 1.4) < 0.03 },
+			}
+			ry = lp_add_choice_row(parts, ry, size_items, inner_w) + 0.24
+
+			local opacity = tonumber(core.settings:get("lp_touch_opacity")) or 1.0
+			parts[#parts + 1] = lp.label(cpad, cy + ry, fgettext("Button opacity"),
+				{ size = "*1.05", color = C.muted })
+			ry = ry + 0.58
+			local opacity_items = {
+				{ "lp_touch_opacity_1", "50 %", math.abs(opacity - 0.5) < 0.03 },
+				{ "lp_touch_opacity_2", "75 %", math.abs(opacity - 0.75) < 0.03 },
+				{ "lp_touch_opacity_3", "100 %", math.abs(opacity - 1.0) < 0.03 },
+			}
+			ry = lp_add_choice_row(parts, ry, opacity_items, inner_w) + 0.16
+			ry = lp_add_note(parts, ry,
+				"Changes apply immediately in game.", inner_w, C.faint)
+			lp_add_card(parts, ry)
+
+		elseif comp.id == "__gamepad" then
+			local inner_w = card_w - 2 * cpad
+			local parts = {}
+			local ry = 0.24
+			ry = lp_add_note(parts, ry,
+				"Bluetooth and USB gamepads are supported. In game: left stick moves, right stick looks, A jumps, B sneaks, X uses Aux1, Y opens the inventory, Start opens the pause menu, Back toggles the minimap, LB/RB change the hotbar slot, triggers dig and place. In the native menu and pause menu: D-pad navigates, A confirms, B goes back.",
+				inner_w, C.muted)
+			ry = ry + 0.10
+			ry = lp_add_note(parts, ry,
+				"Connect the gamepad in the Bluetooth settings of the device, then start LuaCraft.",
+				inner_w, C.faint)
+			lp_add_card(parts, ry)
+
+		elseif comp.id == "__interface" then
+			local inner_w = card_w - 2 * cpad
+			local parts = {}
+			local ry = 0.24
+			ry = lp_add_note(parts, ry,
+				"Choose the interface size. It applies to the native menu, pause menu, loading screen and Lua interfaces.",
+				inner_w, C.title)
+			ry = ry + 0.16
+			local cur = tonumber(core.settings:get("lp_ui_scale")) or 1.0
+			parts[#parts + 1] = lp.label(cpad, cy + ry,
+				fgettext("Interface scale") .. ": " .. tostring(cur),
+				{ size = "*1.05", color = C.muted })
+			ry = ry + 0.62
+			local scale_items = {
+				{ "lp_ui_scale_1", fgettext("Small"), math.abs(cur - 0.85) < 0.03 },
+				{ "lp_ui_scale_2", fgettext("Normal"), math.abs(cur - 1.0) < 0.03 },
+				{ "lp_ui_scale_3", fgettext("Large"), math.abs(cur - 1.15) < 0.03 },
+				{ "lp_ui_scale_4", fgettext("Very large"), math.abs(cur - 1.3) < 0.03 },
+			}
+			ry = lp_add_choice_row(parts, ry, scale_items, inner_w) + 0.16
+			lp_add_card(parts, ry)
 
 		elseif setting == nil then
 			local inner_w = card_w - 2 * cpad
@@ -1408,8 +1689,13 @@ local function buttonhandler(this, fields)
 	local dialogdata = this.data
 	dialogdata.leftscroll = core.explode_scrollbar_event(fields.leftscroll).value or dialogdata.leftscroll
 	dialogdata.rightscroll = core.explode_scrollbar_event(fields.rightscroll).value or dialogdata.rightscroll
+	local query_changed = false
 	if fields.search_query ~= nil then
-		dialogdata.query = fields.search_query or ""
+		local new_query = fields.search_query or ""
+		if new_query ~= (dialogdata.query or "") then
+			query_changed = true
+		end
+		dialogdata.query = new_query
 	end
 
 	local lp = rawget(_G, "lp_theme")
@@ -1417,6 +1703,17 @@ local function buttonhandler(this, fields)
 	-- "fields.quit" is for the pause menu env
 	if fields.back or fields.quit then
 		this:delete()
+		return true
+	end
+
+	-- LuaCraft: filter as soon as the search text changes and jump to the
+	-- best matching page.
+	if lp and query_changed then
+		dialogdata.pending_login_del = nil
+		dialogdata.components = nil
+		dialogdata.leftscroll = 0
+		dialogdata.rightscroll = 0
+		dialogdata.page_id = update_filtered_pages(dialogdata.query or "")
 		return true
 	end
 
@@ -1454,17 +1751,89 @@ local function buttonhandler(this, fields)
 			write_settings_early()
 			return true
 		end
+		if fields.lp_login_del_no then
+			dialogdata.pending_login_del = nil
+			return true
+		end
+		if fields.lp_login_del_yes then
+			local pending = dialogdata.pending_login_del
+			if pending then
+				local mod = rawget(_G, "lp_logins")
+				if mod then
+					mod.remove(pending.address, pending.port, pending.name)
+				end
+			end
+			dialogdata.pending_login_del = nil
+			return true
+		end
 		for key in pairs(fields) do
 			local idx = type(key) == "string" and key:match("^lp_login_del_(%d+)$")
 			if idx then
 				local mod = rawget(_G, "lp_logins")
-				if mod then
-					local entries = mod.list()
-					local e = entries[tonumber(idx)]
-					if e then
-						mod.remove(e.address, e.port)
-					end
+				local entries = mod and mod.list() or {}
+				local e = entries[tonumber(idx)]
+				if e then
+					dialogdata.pending_login_del = {
+						address = e.address,
+						port = e.port,
+						name = e.name or "",
+					}
 				end
+				return true
+			end
+		end
+		if fields.lp_view_minus or fields.lp_view_plus then
+			local cur = math.floor((tonumber(core.settings:get("viewing_range")) or 200) + 0.5)
+			cur = cur + (fields.lp_view_plus and 20 or -20)
+			cur = math.max(20, math.min(4000, cur))
+			core.settings:set("viewing_range", tostring(cur))
+			write_settings_early()
+			dialogdata.components = nil
+			return true
+		end
+		if fields.lp_touch_edit then
+			if core.show_touchscreen_layout then
+				core.show_touchscreen_layout()
+			end
+			return true
+		end
+		for _, item in ipairs({
+			{ "lp_touch_size_1", 0.85 },
+			{ "lp_touch_size_2", 1.0 },
+			{ "lp_touch_size_3", 1.2 },
+			{ "lp_touch_size_4", 1.4 },
+		}) do
+			if fields[item[1]] then
+				core.settings:set("lp_touch_scale", string.format("%.2f", item[2]))
+				write_settings_early()
+				dialogdata.components = nil
+				return true
+			end
+		end
+		for _, item in ipairs({
+			{ "lp_touch_opacity_1", 0.5 },
+			{ "lp_touch_opacity_2", 0.75 },
+			{ "lp_touch_opacity_3", 1.0 },
+		}) do
+			if fields[item[1]] then
+				core.settings:set("lp_touch_opacity", string.format("%.2f", item[2]))
+				write_settings_early()
+				dialogdata.components = nil
+				return true
+			end
+		end
+		for _, item in ipairs({
+			{ "lp_ui_scale_1", 0.85 },
+			{ "lp_ui_scale_2", 1.0 },
+			{ "lp_ui_scale_3", 1.15 },
+			{ "lp_ui_scale_4", 1.3 },
+		}) do
+			if fields[item[1]] then
+				local value = string.format("%.2f", item[2])
+				core.settings:set("lp_ui_scale", value)
+				core.settings:set("gui_scaling", value)
+				write_settings_early()
+				dialogdata.components = nil
 				return true
 			end
 		end
@@ -1517,6 +1886,7 @@ local function buttonhandler(this, fields)
 	if fields.search_clear then
 		dialogdata.query = ""
 		dialogdata.components = nil
+		dialogdata.pending_login_del = nil
 		dialogdata.leftscroll = 0
 		dialogdata.rightscroll = 0
 
@@ -1528,6 +1898,7 @@ local function buttonhandler(this, fields)
 		if fields["page_" .. page.id] then
 			dialogdata.page_id = page.id
 			dialogdata.components = nil
+			dialogdata.pending_login_del = nil
 			dialogdata.rightscroll = 0
 			return true
 		end

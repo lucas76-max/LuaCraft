@@ -26,6 +26,7 @@
 
 #include <iostream>
 #include <algorithm>
+#include <cmath>
 
 TouchControls *g_touchcontrols;
 
@@ -46,6 +47,13 @@ void TouchControls::loadButtonTexture(IGUIImage *gui_button, const std::string &
 			m_texturesource->getTexture(path), rect.getWidth(), rect.getHeight());
 	gui_button->setImage(texture);
 	gui_button->setScaleImage(true);
+	// LuaCraft: touch button opacity (also reapplied on every texture swap).
+	const f32 opacity = g_settings->exists("lp_touch_opacity") ?
+			g_settings->getFloat("lp_touch_opacity", 0.3f, 1.0f) : 1.0f;
+	const s32 alpha = (s32)std::lround(
+			std::clamp(opacity, 0.3f, 1.0f) * 255.0f);
+	gui_button->setColor(video::SColor((u32)std::clamp(alpha, 0, 255),
+			255, 255, 255));
 }
 
 void TouchControls::buttonEmitAction(button_info &btn, bool action)
@@ -188,6 +196,7 @@ static const char *setting_names[] = {
 	"touchscreen_threshold", "touch_long_tap_delay",
 	"fixed_virtual_joystick", "virtual_joystick_triggers_aux1",
 	"touch_layout",
+	"lp_touch_scale", "lp_touch_opacity",
 };
 
 TouchControls::TouchControls(IrrlichtDevice *device, ISimpleTextureSource *tsrc):

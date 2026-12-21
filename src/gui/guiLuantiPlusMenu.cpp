@@ -14,6 +14,9 @@
 #include "gettext.h"
 #include "irrString.h"
 #include "porting.h"
+#ifdef __ANDROID__
+#include "porting_android.h"
+#endif
 #include "settings.h"
 #include "util/numeric.h"
 
@@ -51,6 +54,14 @@ inline std::string T(const char *s)
 	return strgettext(s);
 }
 
+f32 lpUiScale()
+{
+	f32 s = g_settings->getFloat("lp_ui_scale", 0.7f, 1.4f);
+	if (!(s > 0.0f))
+		s = 1.0f;
+	return std::clamp(s, 0.7f, 1.4f);
+}
+
 unsigned int fontPx(f32 u, f32 mult)
 {
 	// LuaCraft: make small UI text easier to read on phones, while leaving
@@ -58,7 +69,11 @@ unsigned int fontPx(f32 u, f32 mult)
 	f32 boost = 1.0f;
 	if (mult < 1.2f)
 		boost = 1.0f + 0.30f * (1.2f - mult) / 1.2f + 0.04f;
-	return (unsigned int)std::max(9.0f, u * 0.345f * mult * boost);
+	// Interface scale: headings grow less so they stay in their boxes.
+	f32 scale = lpUiScale();
+	if (mult >= 1.9f)
+		scale = 1.0f + (scale - 1.0f) * 0.40f;
+	return (unsigned int)std::max(9.0f, u * 0.345f * mult * boost * scale);
 }
 
 // The font engine multiplies the requested size by the display density and
@@ -387,7 +402,7 @@ int GUILuantiPlusMenu::rowCount() const
 	if (m_confirm != Confirm::None || m_new_world)
 		return 0;
 	if (m_section == 1)
-		return (int)m_servers.size();
+		return (int)m_server_view.size();
 	if (m_section == 2)
 		return (int)m_worlds.size();
 	if (m_section == 3)
@@ -481,6 +496,15 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 
 	const s32 gap = (s32)(0.22f * u);
 
+	if ((m_section == 0 || m_section == 4) && m_confirm == Confirm::None &&
+			!m_new_world) {
+		const bool hot = (m_update_state == "available" ||
+				m_update_state == "ready" || m_update_state == "permission");
+		addButton("update", updateButtonLabel(), hot, false,
+				m_layout.classic.LowerRightCorner.X + gap,
+				cy + (s32)(6.46f * u), (s32)(0.72f * u));
+	}
+
 	if (m_confirm != Confirm::None) {
 		// Confirmation overlay (delete world / uninstall package).
 		const s32 ow = (s32)(7.0f * u), oh = (s32)(2.65f * u);
@@ -563,11 +587,31 @@ void GUILuantiPlusMenu::computeLayout(v2u32 screensize)
 		b.rect = core::rect<s32>(bx, by, bx + w_cancel, by + bh);
 		m_layout.buttons.push_back(b);
 	} else if (m_section == 1) {
-		// Multiplayer: tall server list, description panel, fields, buttons.
-		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.28f * u), cx + cw,
+		// Multiplayer: search row, server list, description panel, fields.
+		const s32 search_w = std::min<s32>((s32)(6.6f * u),
+				(s32)(cw * 0.56f));
+		const s32 search_y = cy + (s32)(1.30f * u);
+		m_layout.field_box[(int)Field::Search] = core::rect<s32>(cx, search_y,
+				cx + search_w, search_y + (s32)(0.54f * u));
+		m_layout.list = core::rect<s32>(cx, cy + (s32)(1.98f * u), cx + cw,
 				cy + (s32)(5.62f * u));
 		m_layout.details = core::rect<s32>(cx, cy + (s32)(5.68f * u), cx + cw,
 				cy + (s32)(6.54f * u));
+		// Account selector when the server has several saved accounts.
+		{
+			const int sport = (int)std::strtol(
+					m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+			auto it = m_saved_logins.find(savedLoginKey(
+					m_field_values[(int)Field::Address], sport > 0 ? sport : 30000));
+			if (m_remember_password && it != m_saved_logins.end() &&
+					it->second.accounts.size() > 1) {
+				const int n = (int)it->second.accounts.size();
+				const int cur = std::clamp(it->second.current, 0, n - 1);
+				addButton("account", T("Account") + " " + std::to_string(cur + 1) +
+						"/" + std::to_string(n), false, true,
+						cx + search_w + gap, search_y, (s32)(0.54f * u));
+			}
+		}
 		const f32 gy = cy + (f32)(6.88f * u);
 		const f32 tight = cy + (f32)(6.60f * u);
 		const f32 fh = 0.56f * u;
@@ -775,14 +819,53 @@ void GUILuantiPlusMenu::applySavedLogin(const std::string &address, int port,
 		return;
 	}
 	auto it = m_saved_logins.find(savedLoginKey(address, port));
-	if (it == m_saved_logins.end()) {
+	if (it == m_saved_logins.end() || it->second.accounts.empty()) {
 		if (clear_if_missing)
 			m_field_values[(int)Field::Password].clear();
 		return;
 	}
-	if (!it->second.first.empty())
-		m_field_values[(int)Field::Name] = it->second.first;
-	m_field_values[(int)Field::Password] = it->second.second;
+	SavedLoginServer &srv = it->second;
+	srv.current = std::clamp(srv.current, 0, (int)srv.accounts.size() - 1);
+	const SavedAccount &acc = srv.accounts[srv.current];
+	if (!acc.name.empty())
+		m_field_values[(int)Field::Name] = acc.name;
+	m_field_values[(int)Field::Password] = acc.password;
+}
+
+void GUILuantiPlusMenu::rebuildServerView()
+{
+	m_server_view.clear();
+	std::string q = trimStr(m_field_values[(int)Field::Search]);
+	for (char &c : q)
+		c = (char)std::tolower((unsigned char)c);
+	for (size_t i = 0; i < m_servers.size(); i++) {
+		if (q.empty()) {
+			m_server_view.push_back((int)i);
+			continue;
+		}
+		const ServerEntry &s = m_servers[i];
+		std::string hay = s.name + " " + s.address + " " +
+				std::to_string(s.port) + " " + s.description + " " +
+				std::to_string(s.players);
+		for (char &c : hay)
+			c = (char)std::tolower((unsigned char)c);
+		if (hay.find(q) != std::string::npos)
+			m_server_view.push_back((int)i);
+	}
+}
+
+void GUILuantiPlusMenu::scrollToRow(int row)
+{
+	if (m_layout.list.getHeight() <= 0)
+		return;
+	const f32 pad = 0.10f * m_layout.u;
+	const f32 view_h = std::max(1.0f, (f32)m_layout.list.getHeight() - 2.0f * pad);
+	const f32 top = (f32)row * m_row_h;
+	if (top < m_scroll_px)
+		m_scroll_px = top;
+	else if (top + m_row_h > m_scroll_px + view_h)
+		m_scroll_px = top + m_row_h - view_h;
+	clampScroll(m_layout.screensize);
 }
 
 void GUILuantiPlusMenu::refreshOnline(bool syncFields)
@@ -795,13 +878,59 @@ void GUILuantiPlusMenu::refreshOnline(bool syncFields)
 	std::string keep_addr, keep_port;
 	// Saved logins are only present when the user accepted password saving.
 	m_remember_password = jsonBool(root, "remember");
+	// Remember the account shown for each server so the periodic refresh
+	// does not reset the user's account choice.
+	std::map<std::string, std::string> old_cur;
+	for (const auto &kv : m_saved_logins) {
+		const auto &srv = kv.second;
+		if (srv.current >= 0 && srv.current < (int)srv.accounts.size())
+			old_cur[kv.first] = srv.accounts[srv.current].name;
+	}
 	m_saved_logins.clear();
 	if (root.isObject() && root["logins"].isObject()) {
 		const Json::Value &logins = root["logins"];
 		for (const std::string &key : logins.getMemberNames()) {
 			const Json::Value &v = logins[key];
-			if (v.isObject())
-				m_saved_logins[key] = { jsonStr(v, "name"), jsonStr(v, "password") };
+			if (!v.isObject())
+				continue;
+			SavedLoginServer srv;
+			if (v["accounts"].isArray()) {
+				for (const auto &a : v["accounts"]) {
+					if (!a.isObject())
+						continue;
+					SavedAccount acc;
+					acc.name = jsonStr(a, "name");
+					acc.password = jsonStr(a, "password");
+					srv.accounts.push_back(std::move(acc));
+				}
+			}
+			if (srv.accounts.empty()) {
+				SavedAccount acc;
+				acc.name = jsonStr(v, "name");
+				acc.password = jsonStr(v, "password");
+				if (!acc.name.empty() || !acc.password.empty())
+					srv.accounts.push_back(std::move(acc));
+			}
+			if (srv.accounts.empty())
+				continue;
+			// Last used account, unless the user selected another one.
+			const std::string last = jsonStr(v, "name");
+			for (size_t i = 0; i < srv.accounts.size(); i++) {
+				if (srv.accounts[i].name == last) {
+					srv.current = (int)i;
+					break;
+				}
+			}
+		auto old = old_cur.find(key);
+			if (old != old_cur.end()) {
+				for (size_t i = 0; i < srv.accounts.size(); i++) {
+					if (srv.accounts[i].name == old->second) {
+						srv.current = (int)i;
+						break;
+					}
+				}
+			}
+			m_saved_logins[key] = std::move(srv);
 		}
 	}
 
@@ -860,6 +989,7 @@ void GUILuantiPlusMenu::refreshOnline(bool syncFields)
 	}
 	if (m_sel_server < 0 && !m_servers.empty() && syncFields)
 		m_sel_server = 0;
+	rebuildServerView();
 	clampScroll(m_layout.screensize);
 }
 
@@ -1083,7 +1213,16 @@ void GUILuantiPlusMenu::setFieldValue(Field field, const std::string &value, boo
 		v = trimStr(v);
 	}
 	m_field_values[(int)field] = v;
-		if (commit && (field == Field::Address || field == Field::Port) && m_lua) {
+	if (field == Field::Search) {
+		rebuildServerView();
+		if (m_section == 1 && m_sel_server >= 0 &&
+				std::find(m_server_view.begin(), m_server_view.end(),
+						m_sel_server) == m_server_view.end())
+			m_sel_server = -1;
+		clampScroll(m_layout.screensize);
+		return;
+	}
+	if (commit && (field == Field::Address || field == Field::Port) && m_lua) {
 		Json::Value arg;
 		arg["address"] = m_field_values[(int)Field::Address];
 		arg["port"] = m_field_values[(int)Field::Port];
@@ -1150,9 +1289,9 @@ void GUILuantiPlusMenu::selectRow(int row, u64 now)
 	(void)now;
 	if (row < 0)
 		return;
-	if (m_section == 1 && row < (int)m_servers.size()) {
-		m_sel_server = row;
-		const ServerEntry &s = m_servers[row];
+	if (m_section == 1 && row < (int)m_server_view.size()) {
+		m_sel_server = m_server_view[row];
+		const ServerEntry &s = m_servers[m_sel_server];
 		m_field_values[(int)Field::Address] = s.address;
 		m_field_values[(int)Field::Port] = std::to_string(s.port);
 		applySavedLogin(s.address, s.port, true);
@@ -1273,7 +1412,45 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 	}
 
 	// Multiplayer
-	if (id == "join") {
+	if (id == "account") {
+		const std::string addr = trimStr(m_field_values[(int)Field::Address]);
+		int port = (int)std::strtol(
+				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
+		if (port <= 0)
+			port = 30000;
+		auto it = m_saved_logins.find(savedLoginKey(addr, port));
+		if (it != m_saved_logins.end() && it->second.accounts.size() > 1) {
+			const int n = (int)it->second.accounts.size();
+			it->second.current = (it->second.current + 1) % n;
+			applySavedLogin(addr, port, false);
+			const std::string &an = it->second.accounts[it->second.current].name;
+			showNotice(T("Account") + " " + std::to_string(it->second.current + 1) +
+					"/" + std::to_string(n) + (an.empty() ? "" : " - " + an));
+			computeLayout(m_layout.screensize);
+			clampScroll(m_layout.screensize);
+		}
+		return;
+	} else if (id == "update") {
+#ifdef __ANDROID__
+		if (m_update_state == "available") {
+			porting::updateDownload();
+			showNotice(T("Downloading update..."));
+			m_update_next_poll_ms = now;
+		} else if (m_update_state == "ready" ||
+				m_update_state == "permission") {
+			porting::updateInstall();
+			m_update_next_poll_ms = now;
+		} else if (m_update_state != "checking" &&
+				m_update_state != "downloading") {
+			m_update_started = false;
+			pollUpdate(now);
+			showNotice(T("Checking for updates..."));
+		}
+#else
+		showNotice(T("Update check is only available on Android."));
+#endif
+		return;
+	} else if (id == "join") {
 		const std::string addr = trimStr(m_field_values[(int)Field::Address]);
 		const int port = (int)std::strtol(
 				m_field_values[(int)Field::Port].c_str(), nullptr, 10);
@@ -1466,6 +1643,12 @@ s32 GUILuantiPlusMenu::listRowAt(s32 x, s32 y) const
 bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 {
 	const u64 now = porting::getTimeMs();
+
+	if (event.EventType == EET_GAMEPAD_BUTTON_EVENT &&
+			event.GamepadButtonEvent.PressedDown) {
+		if (handleGamepad(event, now))
+			return true;
+	}
 
 	if (event.EventType == EET_KEY_INPUT_EVENT && m_edit_field != Field::None) {
 		if (!event.KeyInput.PressedDown)
@@ -1828,10 +2011,11 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 	inner.LowerRightCorner.X -= pad;
 	inner.LowerRightCorner.Y -= pad;
 
-	if (m_servers.empty()) {
-		const std::string msg = m_online_pending ?
-				T("Loading servers...") :
-				T("No servers loaded. Tap Refresh to fetch the public list.");
+	if (m_servers.empty() || m_server_view.empty()) {
+		const std::string msg = m_servers.empty() ?
+				(m_online_pending ? T("Loading servers...") :
+				T("No servers loaded. Tap Refresh to fetch the public list.")) :
+				T("No server matches your search.");
 		auto lines = wrapText(msg, fontPx(u, 0.84f), false, inner.getWidth() -
 				(s32)(0.8f * u));
 		s32 y = inner.UpperLeftCorner.Y +
@@ -1848,17 +2032,17 @@ void GUILuantiPlusMenu::drawServerList(video::IVideoDriver *driver, u64 now)
 	}
 
 	const s32 row_h = (s32)m_row_h;
-	const int total = (int)m_servers.size();
+	const int total = (int)m_server_view.size();
 	const int first = std::max(0, (int)(m_scroll_px / (f32)row_h));
 	const f32 frac = m_scroll_px - (f32)first * (f32)row_h;
 	s32 y = inner.UpperLeftCorner.Y - (s32)frac;
 	for (int i = first; i < total && y < inner.LowerRightCorner.Y; i++, y += row_h) {
-		const ServerEntry &s = m_servers[i];
+		const ServerEntry &s = m_servers[m_server_view[i]];
 		const s32 row_top = std::max(y + 2, inner.UpperLeftCorner.Y);
 		const s32 row_bot = std::min(y + row_h - 3, inner.LowerRightCorner.Y);
 		if (row_bot <= row_top)
 			continue;
-		const bool sel = (i == m_sel_server);
+		const bool sel = (m_server_view[i] == m_sel_server);
 		const core::rect<s32> rr(inner.UpperLeftCorner.X, row_top,
 				inner.LowerRightCorner.X, row_bot);
 		if (sel) {
@@ -2443,6 +2627,38 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 					tx, c1.LowerRightCorner.Y - (s32)(0.36f * u), cpx, false,
 					COL_MUTED, false);
 		}
+		// Updater status line under the Classic / Update buttons.
+		if (m_section == 0 || m_section == 4) {
+			std::string uline;
+			if (m_update_state == "available" && !m_update_version.empty())
+				uline = T("Update available: ") + m_update_version;
+			else if (m_update_state == "downloading")
+				uline = T("Downloading update: ") +
+						std::to_string(m_update_progress) + "%";
+			else if (m_update_state == "ready")
+				uline = T("Update downloaded. Tap Install update.");
+			else if (m_update_state == "permission")
+				uline = T("Allow installs from this app, then tap Install update.");
+			else if (m_update_state == "uptodate")
+				uline = T("LuaCraft is up to date.");
+			else if (m_update_state == "error")
+				uline = T("Update check failed. ") + m_update_error;
+			if (!uline.empty()) {
+				core::rect<s32> uclip(cx, cy + (s32)(7.30f * u),
+						m_layout.content.LowerRightCorner.X,
+						cy + (s32)(8.15f * u));
+				auto ulines = wrapText(uline, fontPx(u, 0.70f), false,
+						uclip.getWidth());
+				s32 uy = uclip.UpperLeftCorner.Y;
+				for (const auto &ln : ulines) {
+					if (uy + (s32)(0.34f * u) > uclip.LowerRightCorner.Y)
+						break;
+					drawString(driver, &uclip, ln, cx, uy, fontPx(u, 0.70f),
+							false, COL_MUTED);
+					uy += (s32)(0.32f * u);
+				}
+			}
+		}
 		// Classic button drawn directly (it is not in the button list).
 		drawNine(driver, m_btn_ghost, L.classic, 12, nullptr, u);
 		drawStringCentered(driver, nullptr, T("Open classic menu (temporary)"),
@@ -2450,6 +2666,7 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 	} else if (m_section == 1) {
 		drawServerList(driver, now);
 		drawServerDetails(driver, now);
+		drawField(driver, Field::Search, "", T("Search a server..."), false);
 		drawField(driver, Field::Name, T("NAME"), T("Player name"), false);
 		drawField(driver, Field::Address, T("ADDRESS"), "server.example.org", false);
 		drawField(driver, Field::Port, T("PORT"), "30000", false);
@@ -2482,6 +2699,7 @@ void GUILuantiPlusMenu::drawMenu()
 
 	const u64 now = porting::getTimeMs();
 	pollAsync(now);
+	pollUpdate(now);
 
 	driver->draw2DRectangle(video::SColor(255, 5, 5, 5),
 			core::rect<s32>(0, 0, (s32)size.X, (s32)size.Y));
@@ -2507,4 +2725,145 @@ void GUILuantiPlusMenu::drawMenu()
 	drawOverlay(driver, now);
 	drawButtons(driver, now);
 	drawFade(driver, now);
+}
+
+std::string GUILuantiPlusMenu::updateButtonLabel() const
+{
+	if (m_update_state == "checking")
+		return T("Checking for updates...");
+	if (m_update_state == "available") {
+		if (m_update_version.empty())
+			return T("Download update");
+		return T("Download update") + " " + m_update_version;
+	}
+	if (m_update_state == "downloading")
+		return T("Downloading update") + " " +
+				std::to_string(m_update_progress) + "%";
+	if (m_update_state == "ready" || m_update_state == "permission")
+		return T("Install update");
+	if (m_update_state == "error")
+		return T("Retry update check");
+	if (m_update_state == "uptodate")
+		return T("Up to date");
+	return T("Check for updates");
+}
+
+void GUILuantiPlusMenu::pollUpdate(u64 now)
+{
+#ifndef __ANDROID__
+	(void)now;
+	return;
+#else
+	if (!m_update_started) {
+		m_update_started = true;
+		m_update_url = g_settings->get("lp_update_url");
+		if (m_update_url.empty())
+			m_update_url = "https://api.github.com/repos/lucas76-max/"
+					"Luanti-client-android/releases/latest";
+		m_update_state = "checking";
+		m_update_version.clear();
+		m_update_error.clear();
+		m_update_progress = 0;
+		porting::updateCheck(m_update_url);
+		m_update_next_poll_ms = now + 500;
+		return;
+	}
+	if (now < m_update_next_poll_ms)
+		return;
+	m_update_next_poll_ms = now + 500;
+	const std::string st = porting::updateStatus();
+	Json::Value root;
+	if (!parseJson(st, root) || !root.isObject())
+		return;
+	const std::string prev = m_update_state;
+	m_update_state = jsonStr(root, "state", "idle");
+	m_update_version = jsonStr(root, "version_name");
+	m_update_error = jsonStr(root, "error");
+	m_update_progress = jsonInt(root, "progress", 0);
+	if (m_update_state != prev && !m_update_state.empty()) {
+		if (m_update_state == "available")
+			showNotice(m_update_version.empty() ?
+					T("Update available") :
+					fmtgettext("Update available: %s", m_update_version.c_str()));
+		else if (m_update_state == "ready")
+			showNotice(T("Update downloaded. Tap Install update."));
+		computeLayout(m_layout.screensize);
+	}
+#endif
+}
+
+bool GUILuantiPlusMenu::handleGamepad(const SEvent &event, u64 now)
+{
+	const GamepadButton b = event.GamepadButtonEvent.Button;
+	if (m_edit_field != Field::None) {
+		if (b == GamepadButton::EAST)
+			m_edit_field = Field::None;
+		return true;
+	}
+	if (m_confirm != Confirm::None || m_new_world) {
+		if (b == GamepadButton::SOUTH) {
+			if (m_new_world)
+				handleAction("ov_create", now);
+			else
+				handleAction("ov_confirm", now);
+			return true;
+		}
+		if (b == GamepadButton::EAST) {
+			handleAction("ov_cancel", now);
+			return true;
+		}
+		return true;
+	}
+	if (b == GamepadButton::DPAD_UP || b == GamepadButton::DPAD_DOWN) {
+		if (m_section >= 1 && m_section <= 3 && rowCount() > 0) {
+			int cur = -1;
+			if (m_section == 1) {
+				auto it = std::find(m_server_view.begin(),
+						m_server_view.end(), m_sel_server);
+				if (it != m_server_view.end())
+					cur = (int)(it - m_server_view.begin());
+			} else if (m_section == 2) {
+				cur = m_sel_world;
+			} else {
+				cur = m_sel_pkg;
+			}
+			int nxt = cur + (b == GamepadButton::DPAD_DOWN ? 1 : -1);
+			if (cur < 0)
+				nxt = 0;
+			nxt = std::clamp(nxt, 0, rowCount() - 1);
+			selectRow(nxt, now);
+			scrollToRow(nxt);
+		}
+		return true;
+	}
+	if (b == GamepadButton::DPAD_LEFT || b == GamepadButton::DPAD_RIGHT) {
+		const int n = (int)sections().size();
+		int s = m_section + (b == GamepadButton::DPAD_RIGHT ? 1 : -1);
+		s = ((s % n) + n) % n;
+		switchSection(s);
+		return true;
+	}
+	if (b == GamepadButton::SOUTH) {
+		if (m_section == 0 || m_section == 4) {
+			if (m_update_state == "available" ||
+					m_update_state == "ready" ||
+					m_update_state == "permission")
+				handleAction("update", now);
+		} else if (m_section == 1) {
+			handleAction("join", now);
+		} else if (m_section == 2) {
+			handleAction("play", now);
+		}
+		return true;
+	}
+	if (b == GamepadButton::EAST) {
+		if (m_section != 0)
+			switchSection(0);
+		return true;
+	}
+	if (b == GamepadButton::START) {
+		callLua("open_settings", "{}");
+		return true;
+	}
+	return false;
 }

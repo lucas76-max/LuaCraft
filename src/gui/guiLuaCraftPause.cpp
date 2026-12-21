@@ -20,9 +20,18 @@
 
 namespace {
 
+f32 lpUiScale()
+{
+	f32 s = g_settings->getFloat("lp_ui_scale", 0.7f, 1.4f);
+	if (!(s > 0.0f))
+		s = 1.0f;
+	return std::clamp(s, 0.7f, 1.4f);
+}
+
 unsigned int fontPx(f32 u, f32 mult)
 {
-	return (unsigned int)std::max(9.0f, u * 0.345f * mult);
+	return (unsigned int)std::max(9.0f,
+			u * 0.345f * mult * lpUiScale());
 }
 
 f32 textScale()
@@ -73,10 +82,12 @@ void drawString(video::IVideoDriver *driver, const std::string &text, s32 x,
 GUILuaCraftPauseMenu::GUILuaCraftPauseMenu(gui::IGUIEnvironment *env,
 		gui::IGUIElement *parent, s32 id, IMenuManager *menumgr,
 		bool simple_singleplayer, const std::string &mode_text,
+		const std::vector<std::string> &info_lines,
 		std::function<void()> on_close) :
 	GUIModalMenu(env, parent, id, menumgr, false),
 	m_on_close(std::move(on_close)),
 	m_mode_text(mode_text),
+	m_info_lines(info_lines),
 	m_open_ms(porting::getTimeMs())
 {
 	m_items.push_back({"continue", strgettext("Continue"), true});
@@ -167,14 +178,27 @@ void GUILuaCraftPauseMenu::drawMenu()
 			video::SColor(header_a, 255, 255, 255));
 	drawString(driver, m_mode_text, tx, oyf + (s32)(2.56f * u),
 			fontPx(u, 0.96f), false, video::SColor(header_a, 164, 164, 164));
+	// Server / world / account information under the mode line.
+	const f32 info_step = 0.40f;
+	for (size_t i = 0; i < m_info_lines.size(); i++) {
+		drawString(driver, m_info_lines[i], tx,
+				oyf + (s32)((2.96f + (f32)i * info_step) * u),
+				fontPx(u, 0.80f), false,
+				video::SColor(header_a, 176, 176, 176));
+	}
+	const f32 div_y = 3.08f +
+			(f32)m_info_lines.size() * info_step +
+			(m_info_lines.empty() ? 0.0f : 0.06f);
 	driver->draw2DRectangle(video::SColor((u32)std::round(190.0f * fade_in), 30, 30, 30),
-			core::rect<s32>(tx, oyf + (s32)(3.08f * u),
-				(s32)(4.70f * u), oyf + (s32)(3.08f * u) + 1));
+			core::rect<s32>(tx, oyf + (s32)(div_y * u),
+				(s32)(4.70f * u), oyf + (s32)(div_y * u) + 1));
 
 	// Text actions on the left, staggered slide-in animation.
 	m_item_rects.assign(m_items.size(), core::rect<s32>());
-	const f32 first_y = 3.50f * u;
-	const f32 step = 1.16f * u;
+	const f32 first_y = (div_y + 0.42f) * u;
+	const f32 avail = std::max(0.5f * u, 9.02f * u - first_y);
+	const f32 step = std::min(1.16f * u,
+			avail / (f32)std::max<int>(1, (int)m_items.size() - 1));
 	const s32 bar_w = std::max<s32>(3, (s32)(0.06f * u));
 	for (size_t i = 0; i < m_items.size(); i++) {
 		const Item &item = m_items[i];
@@ -184,7 +208,8 @@ void GUILuaCraftPauseMenu::drawMenu()
 		const f32 e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
 		const s32 dx = -(s32)std::round((1.0f - e) * 1.05f * u);
 		const u32 alpha = (u32)std::round(255.0f * e);
-		const bool hovered = (item.id == m_hovered) || (item.id == m_pressed);
+		const bool hovered = (item.id == m_hovered) ||
+				(item.id == m_pressed) || ((int)i == m_gp_index);
 		const s32 y = oyf + (s32)(first_y + (f32)i * step);
 		const s32 x = tx + dx;
 
@@ -214,6 +239,31 @@ void GUILuaCraftPauseMenu::drawMenu()
 
 bool GUILuaCraftPauseMenu::OnEvent(const SEvent &event)
 {
+	if (event.EventType == EET_GAMEPAD_BUTTON_EVENT &&
+			event.GamepadButtonEvent.PressedDown && !m_items.empty()) {
+		const GamepadButton b = event.GamepadButtonEvent.Button;
+		const int n = (int)m_items.size();
+		m_gp_index = std::clamp(m_gp_index, 0, n - 1);
+		if (b == GamepadButton::DPAD_UP) {
+			m_gp_index = (m_gp_index - 1 + n) % n;
+			m_hovered.clear();
+			return true;
+		}
+		if (b == GamepadButton::DPAD_DOWN) {
+			m_gp_index = (m_gp_index + 1) % n;
+			m_hovered.clear();
+			return true;
+		}
+		if (b == GamepadButton::SOUTH) {
+			handleItem(m_items[m_gp_index].id);
+			return true;
+		}
+		if (b == GamepadButton::EAST || b == GamepadButton::START) {
+			quitMenu();
+			return true;
+		}
+		return true;
+	}
 	if (event.EventType == EET_KEY_INPUT_EVENT) {
 		if (event.KeyInput.PressedDown && event.KeyInput.Key == KEY_ESCAPE) {
 			quitMenu();
@@ -232,6 +282,7 @@ bool GUILuaCraftPauseMenu::OnEvent(const SEvent &event)
 				if (m_item_rects[i].getWidth() > 0 &&
 						m_item_rects[i].isPointInside(pos)) {
 					m_pressed = m_items[i].id;
+					m_gp_index = (int)i;
 					break;
 				}
 			}
@@ -244,6 +295,7 @@ bool GUILuaCraftPauseMenu::OnEvent(const SEvent &event)
 				if (m_item_rects[i].getWidth() > 0 &&
 						m_item_rects[i].isPointInside(pos)) {
 					m_hovered = m_items[i].id;
+					m_gp_index = (int)i;
 					break;
 				}
 			}

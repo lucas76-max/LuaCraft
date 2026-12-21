@@ -392,6 +392,55 @@ void vaultDelete(const std::string &name)
 	jnienv->DeleteLocalRef(jname);
 }
 
+void updateCheck(const std::string &url)
+{
+	if (!jnienv || !activity || !activityClass)
+		return;
+	jmethodID method = jnienv->GetMethodID(activityClass, "updateCheck",
+			"(Ljava/lang/String;)V");
+	if (method == nullptr)
+		return;
+	jstring jurl = jnienv->NewStringUTF(url.c_str());
+	jnienv->CallVoidMethod(activity, method, jurl);
+	jnienv->DeleteLocalRef(jurl);
+}
+
+std::string updateStatus()
+{
+	if (!jnienv || !activity || !activityClass)
+		return "{}";
+	jmethodID method = jnienv->GetMethodID(activityClass, "updateStatus",
+			"()Ljava/lang/String;");
+	if (method == nullptr)
+		return "{}";
+	jobject result = jnienv->CallObjectMethod(activity, method);
+	if (result == nullptr)
+		return "{}";
+	std::string str = readJavaString((jstring)result);
+	jnienv->DeleteLocalRef(result);
+	return str;
+}
+
+void updateDownload()
+{
+	if (!jnienv || !activity || !activityClass)
+		return;
+	jmethodID method = jnienv->GetMethodID(activityClass, "updateDownload", "()V");
+	if (method == nullptr)
+		return;
+	jnienv->CallVoidMethod(activity, method);
+}
+
+void updateInstall()
+{
+	if (!jnienv || !activity || !activityClass)
+		return;
+	jmethodID method = jnienv->GetMethodID(activityClass, "updateInstall", "()V");
+	if (method == nullptr)
+		return;
+	jnienv->CallVoidMethod(activity, method);
+}
+
 bool hasPhysicalKeyboardAndroid()
 {
 	jmethodID hasPhysicalKeyboard = jnienv->GetMethodID(activityClass,

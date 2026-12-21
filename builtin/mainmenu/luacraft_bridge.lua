@@ -127,9 +127,17 @@ local function bridge_factory(tv_main)
 		local logins_mod = rawget(_G, "lp_logins")
 		if remember and logins_mod then
 			for _, e in ipairs(logins_mod.list_full()) do
+				local accounts = {}
+				for _, a in ipairs(e.accounts or {}) do
+					accounts[#accounts + 1] = {
+						name = a.name or "",
+						password = a.password or "",
+					}
+				end
 				logins[string.lower(e.address) .. ":" .. tostring(e.port)] = {
-					name = e.name,
-					password = e.password,
+					name = e.name or "",
+					password = e.password or "",
+					accounts = accounts,
 				}
 			end
 		end

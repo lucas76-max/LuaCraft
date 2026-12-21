@@ -30,6 +30,7 @@ import android.content.ActivityNotFoundException;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.security.keystore.KeyGenParameterSpec;
@@ -50,6 +51,10 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.security.Key;
 import java.security.KeyStore;
 import java.security.SecureRandom;
@@ -61,6 +66,9 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 // Native code finds these methods by name (see porting_android.cpp).
 // This annotation prevents the minifier/Proguard from mangling them.
@@ -397,6 +405,371 @@ public class GameActivity extends SDLActivity {
 		} catch (Exception e) {
 			Log.e("GameActivity", "vaultDelete failed", e);
 		}
+	}
+
+	// -----------------------------------------------------------------------
+	// LuaCraft in-app updater.
+	// Checks a JSON manifest or a GitHub release, downloads the APK in the
+	// app's external files directory and opens the Android installer.
+	// -----------------------------------------------------------------------
+	private static final long UPDATE_MAX_BYTES = 300L * 1024L * 1024L;
+	private final Object updateLock = new Object();
+	private String updateState = "idle";
+	private String updateVersionName = "";
+	private int updateVersionCode = 0;
+	private String updateUrl = "";
+	private String updateNotes = "";
+	private int updateProgress = 0;
+	private String updateError = "";
+	private boolean updateCheckRunning = false;
+	private boolean updateDownloadRunning = false;
+
+	private int parseVersionCode(String name) {
+		if (name == null)
+			return 0;
+		String s = name.trim();
+		if (s.startsWith("v") || s.startsWith("V"))
+			s = s.substring(1);
+		int build = 0;
+		int dash = s.indexOf('-');
+		if (dash >= 0) {
+			String b = s.substring(dash + 1);
+			s = s.substring(0, dash);
+			try {
+				build = Integer.parseInt(b.trim());
+			} catch (NumberFormatException e) {
+				build = 0;
+			}
+		}
+		String[] parts = s.split("\\.");
+		try {
+			int major = parts.length > 0 ? Integer.parseInt(parts[0]) : 0;
+			int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+			int patch = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+			return major * 1000000 + minor * 10000 + patch * 100 + build;
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static String readStreamText(InputStream in, int maxBytes) throws Exception {
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		byte[] buf = new byte[8192];
+		int n;
+		while ((n = in.read(buf)) > 0) {
+			if (out.size() + n > maxBytes)
+				break;
+			out.write(buf, 0, n);
+		}
+		return new String(out.toByteArray(), "UTF-8");
+	}
+
+	private static HttpURLConnection openUpdateConnection(String url)
+			throws Exception {
+		String current = url;
+		for (int hop = 0; hop < 6; hop++) {
+			HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+			conn.setInstanceFollowRedirects(false);
+			conn.setConnectTimeout(15000);
+			conn.setReadTimeout(20000);
+			conn.setRequestProperty("User-Agent", "LuaCraft-Android");
+			int code = conn.getResponseCode();
+			if (code == 301 || code == 302 || code == 303 || code == 307 ||
+					code == 308) {
+				String loc = conn.getHeaderField("Location");
+				conn.disconnect();
+				if (loc == null || loc.isEmpty())
+					throw new Exception("Redirection sans adresse");
+				if (loc.startsWith("/")) {
+					URL base = new URL(current);
+					loc = base.getProtocol() + "://" + base.getHost() + loc;
+				}
+				current = loc;
+				continue;
+			}
+			return conn;
+		}
+		throw new Exception("Trop de redirections");
+	}
+
+	public void updateCheck(String url) {
+		final String checkUrl = (url == null) ? "" : url.trim();
+		if (checkUrl.isEmpty()) {
+			return;
+		}
+		synchronized (updateLock) {
+			if (updateCheckRunning || updateDownloadRunning)
+				return;
+			updateCheckRunning = true;
+			updateState = "checking";
+			updateError = "";
+			updateVersionName = "";
+			updateVersionCode = 0;
+			updateUrl = "";
+			updateNotes = "";
+			updateProgress = 0;
+		}
+		Thread t = new Thread(() -> {
+			String state = "error";
+			String err = "";
+			String vname = "";
+			int vcode = 0;
+			String apkUrl = "";
+			String notes = "";
+			try {
+				HttpURLConnection conn = openUpdateConnection(checkUrl);
+				int code = conn.getResponseCode();
+				if (code != 200) {
+					conn.disconnect();
+					err = "Erreur HTTP " + code;
+				} else {
+					InputStream in = conn.getInputStream();
+					String body = readStreamText(in, 512 * 1024);
+					in.close();
+					conn.disconnect();
+					JSONObject obj = new JSONObject(body);
+					if (obj.has("version_code") || obj.has("versionCode")) {
+						vcode = obj.optInt("version_code",
+								obj.optInt("versionCode", 0));
+						vname = obj.optString("version_name",
+								obj.optString("versionName", ""));
+						apkUrl = obj.optString("url",
+								obj.optString("apk_url", ""));
+						notes = obj.optString("notes",
+								obj.optString("description",
+									obj.optString("body", "")));
+						if (vcode <= 0 && !vname.isEmpty())
+							vcode = parseVersionCode(vname);
+						if (apkUrl.isEmpty()) {
+							state = "error";
+							err = "Adresse de l'APK absente";
+						} else if (vcode > BuildConfig.VERSION_CODE) {
+							state = "available";
+						} else {
+							state = "uptodate";
+						}
+					} else if (obj.has("tag_name") || obj.has("assets")) {
+						String tag = obj.optString("tag_name", "");
+						vname = tag;
+						if (vname.startsWith("v") || vname.startsWith("V"))
+							vname = vname.substring(1);
+						vcode = parseVersionCode(tag);
+						notes = obj.optString("body", "");
+						JSONArray assets = obj.optJSONArray("assets");
+						if (assets != null) {
+							for (int i = 0; i < assets.length(); i++) {
+								JSONObject a = assets.optJSONObject(i);
+								if (a == null)
+									continue;
+								String u = a.optString("browser_download_url", "");
+								if (u.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+									apkUrl = u;
+									break;
+								}
+							}
+						}
+						if (apkUrl.isEmpty()) {
+							state = "uptodate";
+						} else if (vcode > BuildConfig.VERSION_CODE) {
+							state = "available";
+						} else {
+							state = "uptodate";
+						}
+					} else {
+						err = "Format de mise à jour inconnu";
+					}
+				}
+			} catch (Exception e) {
+				Log.e("GameActivity", "updateCheck failed", e);
+				err = "Impossible de vérifier la mise à jour";
+			}
+			synchronized (updateLock) {
+				updateState = state;
+				updateError = err;
+				updateVersionName = vname;
+				updateVersionCode = vcode;
+				updateUrl = apkUrl;
+				updateNotes = notes;
+				updateProgress = 0;
+				updateCheckRunning = false;
+			}
+		}, "LuaCraftUpdateCheck");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	public String updateStatus() {
+		synchronized (updateLock) {
+			try {
+				JSONObject o = new JSONObject();
+				o.put("state", updateState);
+				o.put("version_name", updateVersionName);
+				o.put("version_code", updateVersionCode);
+				o.put("url", updateUrl);
+				o.put("notes", updateNotes);
+				o.put("progress", updateProgress);
+				o.put("error", updateError);
+				return o.toString();
+			} catch (Exception e) {
+				return "{\"state\":\"error\",\"error\":\"json\"}";
+			}
+		}
+	}
+
+	private File getUpdateFile() {
+		File dir = getExternalFilesDir(null);
+		if (dir == null)
+			return null;
+		return new File(new File(dir, "updates"), "LuaCraft-update.apk");
+	}
+
+	public void updateDownload() {
+		final String url;
+		synchronized (updateLock) {
+			if (updateDownloadRunning || updateCheckRunning)
+				return;
+			if (updateUrl == null || updateUrl.isEmpty()) {
+				updateState = "error";
+				updateError = "Aucune mise à jour à télécharger";
+				return;
+			}
+			updateDownloadRunning = true;
+			updateState = "downloading";
+			updateProgress = 0;
+			updateError = "";
+			url = updateUrl;
+		}
+		Thread t = new Thread(() -> {
+			String state = "error";
+			String err = "";
+			File tmp = null;
+			try {
+				File target = getUpdateFile();
+				if (target == null)
+					throw new Exception("Stockage indisponible");
+				File dir = target.getParentFile();
+				if (dir != null && !dir.exists() && !dir.mkdirs())
+					throw new Exception("Dossier de mise à jour impossible à créer");
+				tmp = new File(dir, "LuaCraft-update.apk.part");
+				if (tmp.exists())
+					tmp.delete();
+				HttpURLConnection conn = openUpdateConnection(url);
+				int code = conn.getResponseCode();
+				if (code != 200) {
+					conn.disconnect();
+					throw new Exception("Erreur HTTP " + code);
+				}
+				long total = (long) conn.getContentLength();
+				if (total > UPDATE_MAX_BYTES) {
+					conn.disconnect();
+					throw new Exception("Fichier trop volumineux");
+				}
+				InputStream in = conn.getInputStream();
+				FileOutputStream out = new FileOutputStream(tmp);
+				byte[] buf = new byte[16 * 1024];
+				long done = 0;
+				int lastProgress = -1;
+				int n;
+				while ((n = in.read(buf)) > 0) {
+					done += n;
+					if (done > UPDATE_MAX_BYTES) {
+						throw new Exception("Fichier trop volumineux");
+					}
+					out.write(buf, 0, n);
+					if (total > 0) {
+						int p = (int) Math.min(100L, done * 100L / total);
+						if (p != lastProgress) {
+							lastProgress = p;
+							synchronized (updateLock) {
+								updateProgress = p;
+							}
+						}
+					}
+				}
+				out.flush();
+				out.close();
+				in.close();
+				conn.disconnect();
+				if (done <= 0)
+					throw new Exception("Téléchargement vide");
+				if (target.exists())
+					target.delete();
+				if (!tmp.renameTo(target))
+					throw new Exception("Écriture du fichier impossible");
+				tmp = null;
+				state = "ready";
+				synchronized (updateLock) {
+					updateProgress = 100;
+				}
+			} catch (Exception e) {
+				Log.e("GameActivity", "updateDownload failed", e);
+				err = e.getMessage();
+				if (err == null || err.isEmpty())
+					err = "Téléchargement échoué";
+				else if (err.length() > 120)
+					err = err.substring(0, 120);
+				if (tmp != null && tmp.exists())
+					tmp.delete();
+			}
+			synchronized (updateLock) {
+				updateState = state;
+				updateError = err;
+				updateDownloadRunning = false;
+			}
+		}, "LuaCraftUpdateDownload");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	public void updateInstall() {
+		final File file = getUpdateFile();
+		final String state;
+		synchronized (updateLock) {
+			state = updateState;
+		}
+		if (!("ready".equals(state) || "permission".equals(state)) ||
+				file == null || !file.exists()) {
+			synchronized (updateLock) {
+				updateState = "error";
+				updateError = "Fichier de mise à jour introuvable";
+			}
+			return;
+		}
+		runOnUiThread(() -> {
+			try {
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+						!getPackageManager().canRequestPackageInstalls()) {
+					synchronized (updateLock) {
+						updateState = "permission";
+						updateError = "Autorisez les installations depuis cette application puis appuyez encore sur Installer";
+					}
+					Intent settingsIntent = new Intent(
+							Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+							Uri.parse("package:" + getPackageName()));
+					settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+					startActivity(settingsIntent);
+					return;
+				}
+				Uri apkUri = FileProvider.getUriForFile(this,
+						getPackageName() + ".fileprovider", file);
+				Intent installIntent = new Intent(Intent.ACTION_VIEW);
+				installIntent.setDataAndType(apkUri,
+						"application/vnd.android.package-archive");
+				installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
+						Intent.FLAG_ACTIVITY_NEW_TASK);
+				startActivity(installIntent);
+				synchronized (updateLock) {
+					updateState = "ready";
+					updateError = "";
+				}
+			} catch (Exception e) {
+				Log.e("GameActivity", "updateInstall failed", e);
+				synchronized (updateLock) {
+					updateState = "error";
+					updateError = "Impossible d'ouvrir l'installeur";
+				}
+			}
+		});
 	}
 
 	public boolean hasPhysicalKeyboard() {

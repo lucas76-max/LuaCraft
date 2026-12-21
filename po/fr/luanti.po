@@ -8434,3 +8434,133 @@ msgstr "Les mots de passe ne seront pas enregistrés."
 #~ "Lorsque cette option est activée, les reflets sur les liquides sont "
 #~ "simulés de façon approximative.\n"
 #~ "La hauteur, la longueur et la vitesse des vagues influencent ces reflets."
+
+msgid "Account"
+msgstr "Compte"
+
+msgid "Allow installs from this app, then tap Install update."
+msgstr "Autorise les installations depuis cette app, puis appuie sur Installer la mise à jour."
+
+msgid "Bluetooth and USB gamepads are supported. In game: left stick moves, right stick looks, A jumps, B sneaks, X uses Aux1, Y opens the inventory, Start opens the pause menu, Back toggles the minimap, LB/RB change the hotbar slot, triggers dig and place. In the native menu and pause menu: D-pad navigates, A confirms, B goes back."
+msgstr "Les manettes Bluetooth et USB sont prises en charge. En jeu : le stick gauche déplace, le stick droit regarde, A saute, B s'accroupit, X utilise Aux1, Y ouvre l'inventaire, Start ouvre le menu pause, Back affiche ou masque la minicarte, LB/RB changent la case de la barre d'objets, les gâchettes creusent et placent. Dans le menu natif et le menu pause : la croix directionnelle navigue, A valide, B revient en arrière."
+
+msgid "Button opacity"
+msgstr "Opacité des boutons"
+
+msgid "Button size"
+msgstr "Taille des boutons"
+
+msgid "Changes apply immediately in game."
+msgstr "Les changements s'appliquent tout de suite en jeu."
+
+msgid "Check for updates"
+msgstr "Vérifier les mises à jour"
+
+msgid "Checking for updates..."
+msgstr "Vérification des mises à jour..."
+
+msgid "Choose the interface size. It applies to the native menu, pause menu, loading screen and Lua interfaces."
+msgstr "Choisis la taille de l'interface. Elle s'applique au menu natif, au menu pause, à l'écran de chargement et aux interfaces Lua."
+
+msgid "Connect the gamepad in the Bluetooth settings of the device, then start LuaCraft."
+msgstr "Connecte la manette dans les réglages Bluetooth de l'appareil, puis lance LuaCraft."
+
+msgid "Customize the touch controls: layout, button size and opacity."
+msgstr "Personnalise les commandes tactiles : disposition, taille des boutons et opacité."
+
+msgid "Delete this saved login?"
+msgstr "Supprimer cette connexion enregistrée ?"
+
+msgid "Download update"
+msgstr "Télécharger la mise à jour"
+
+msgid "Downloading update"
+msgstr "Téléchargement de la mise à jour"
+
+msgid "Downloading update..."
+msgstr "Téléchargement de la mise à jour..."
+
+msgid "Downloading update: "
+msgstr "Téléchargement de la mise à jour : "
+
+msgid "Edit touch layout"
+msgstr "Modifier la disposition tactile"
+
+msgid "Gamepad"
+msgstr "Manette"
+
+msgid "In-game"
+msgstr "En jeu"
+
+msgid "Install update"
+msgstr "Installer la mise à jour"
+
+msgid "Interface"
+msgstr "Interface"
+
+msgid "Interface scale"
+msgstr "Échelle de l'interface"
+
+msgid "Large"
+msgstr "Grand"
+
+msgid "Loading servers..."
+msgstr "Chargement des serveurs..."
+
+msgid "LuaCraft is up to date."
+msgstr "LuaCraft est à jour."
+
+msgid "No server matches your search."
+msgstr "Aucun serveur ne correspond à la recherche."
+
+msgid "No servers loaded. Tap Refresh to fetch the public list."
+msgstr "Aucun serveur chargé. Appuie sur Actualiser pour charger la liste publique."
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Quick settings"
+msgstr "Réglages rapides"
+
+msgid "Retry update check"
+msgstr "Réessayer la vérification"
+
+msgid "Search a server..."
+msgstr "Rechercher un serveur..."
+
+msgid "Small"
+msgstr "Petit"
+
+msgid "These settings apply in game."
+msgstr "Ces réglages s'appliquent en jeu."
+
+msgid "Touch controls"
+msgstr "Commandes tactiles"
+
+msgid "Up to date"
+msgstr "À jour"
+
+msgid "Update available"
+msgstr "Mise à jour disponible"
+
+msgid "Update available: "
+msgstr "Mise à jour disponible : "
+
+msgid "Update available: %s"
+msgstr "Mise à jour disponible : %s"
+
+msgid "Update check failed. "
+msgstr "Échec de la vérification. "
+
+msgid "Update check is only available on Android."
+msgstr "La vérification des mises à jour est disponible seulement sur Android."
+
+msgid "Update downloaded. Tap Install update."
+msgstr "Mise à jour téléchargée. Appuie sur Installer la mise à jour."
+
+msgid "Very large"
+msgstr "Très grand"
+
+msgid "World"
+msgstr "Monde"
+

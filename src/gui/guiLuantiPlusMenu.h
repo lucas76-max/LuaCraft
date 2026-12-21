@@ -51,6 +51,7 @@ private:
 		Address,
 		Port,
 		Password,
+		Search,
 		NewWorldName,
 		Count
 	};
@@ -162,10 +163,33 @@ private:
 	u64 m_online_since_ms = 0;
 
 	// Saved logins (encrypted vault, loaded through the Lua bridge).
+	struct SavedAccount {
+		std::string name, password;
+	};
+	struct SavedLoginServer {
+		std::vector<SavedAccount> accounts;
+		int current = 0;
+	};
 	bool m_remember_password = false;
-	std::map<std::string, std::pair<std::string, std::string>> m_saved_logins;
+	std::map<std::string, SavedLoginServer> m_saved_logins;
 	static std::string savedLoginKey(const std::string &address, int port);
 	void applySavedLogin(const std::string &address, int port, bool clear_if_missing);
+
+	// Filtered view of the server list (search field).
+	std::vector<int> m_server_view;
+	void rebuildServerView();
+
+	// LuaCraft in-app updater state (Android; empty elsewhere).
+	bool m_update_started = false;
+	u64 m_update_next_poll_ms = 0;
+	std::string m_update_state = "idle";
+	std::string m_update_version;
+	std::string m_update_error;
+	std::string m_update_url;
+	int m_update_progress = 0;
+	std::string updateButtonLabel() const;
+	void pollUpdate(u64 now);
+	bool handleGamepad(const SEvent &event, u64 now);
 
 	float m_scroll_px = 0.0f;
 	float m_row_h = 64.0f;
@@ -214,6 +238,7 @@ private:
 	void startEdit(Field field);
 	void handleAction(const std::string &id, u64 now);
 	void selectRow(int row, u64 now);
+	void scrollToRow(int row);
 
 	s32 listRowAt(s32 x, s32 y) const;
 	int rowCount() const;
