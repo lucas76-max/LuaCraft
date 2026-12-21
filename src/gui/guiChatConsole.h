@@ -37,6 +37,10 @@ public:
 	void closeConsole();
 	// Close the console immediately, without animation.
 	void closeConsoleAtOnce();
+	// Close the console after a tap outside it (called from the game loop).
+	void closeFromTouch();
+	// Returns true once when the player asked to close the console by touch.
+	bool consumeCloseRequest();
 	// Set whether to close the console after the user presses enter.
 	void setCloseOnEnter(bool close) { m_close_on_enter = close; }
 
@@ -131,6 +135,7 @@ private:
 	bool m_is_ctrl_down;
 
 	// Touch scrolling of the chat history (Android)
+	bool m_touch_close_requested = false;
 	bool m_touch_dragging = false;
 	bool m_touch_moved = false;
 	s32 m_touch_last_y = 0;

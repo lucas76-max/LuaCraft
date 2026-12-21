@@ -141,6 +141,24 @@ void GUIChatConsole::closeConsoleAtOnce()
 	recalculateConsolePosition();
 }
 
+void GUIChatConsole::closeFromTouch()
+{
+	m_touch_close_requested = false;
+	m_touch_dragging = false;
+	m_touch_moved = false;
+	closeConsoleAtOnce();
+	m_close_on_enter = false;
+	m_open_inhibited = 1;
+}
+
+bool GUIChatConsole::consumeCloseRequest()
+{
+	if (!m_touch_close_requested)
+		return false;
+	m_touch_close_requested = false;
+	return true;
+}
+
 void GUIChatConsole::replaceAndAddToHistory(const std::wstring &line)
 {
 	ChatPrompt& prompt = m_chat_backend->getPrompt();
@@ -707,6 +725,10 @@ bool GUIChatConsole::OnEvent(const SEvent& event)
 	else if (event.EventType == EET_TOUCH_INPUT_EVENT)
 	{
 		const auto &te = event.TouchInput;
+		if (!m_open) {
+			// Closing: swallow touches until the console is hidden.
+			return true;
+		}
 		if (te.Event == ETIE_PRESSED_DOWN) {
 			m_touch_dragging = true;
 			m_touch_moved = false;
@@ -734,12 +756,10 @@ bool GUIChatConsole::OnEvent(const SEvent& event)
 			return true;
 		} else if (te.Event == ETIE_LEFT_UP && m_touch_dragging) {
 			m_touch_dragging = false;
-			// A tap below the console closes it.
-			if (!m_touch_moved && te.Y > m_height) {
-				closeConsoleAtOnce();
-				m_close_on_enter = false;
-				m_open_inhibited = 1;
-			}
+			// A tap below the console asks the game loop to close it. The
+			// close is done outside the event to keep the menu list stable.
+			if (!m_touch_moved && te.Y > m_height)
+				m_touch_close_requested = true;
 			return true;
 		}
 	}

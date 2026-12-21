@@ -19,4 +19,7 @@ public:
 			core::rect<s32> rectangle, bool horizontal, ISimpleTextureSource *tsrc);
 
 	virtual ~GUIScrollBar() {}
+
+	//! Set the scroll position from a touch drag and send the change event.
+	void setPosFromTouch(s32 pos) { setPosAndSend(pos); }
 };

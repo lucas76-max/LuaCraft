@@ -31,6 +31,11 @@ public:
 	void setScrollBar(GUIScrollBar *scrollbar);
 	void updateScrolling();
 
+	// True when the content can be scrolled by touch drag.
+	bool canTouchScroll() const;
+	// Scroll following a finger drag (pixels). Returns true if it moved.
+	bool scrollByTouch(s32 dx, s32 dy);
+
 	inline f32 getScrollFactor() const
 	{
 		return m_scrollfactor;

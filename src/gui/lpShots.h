@@ -39,6 +39,14 @@ public:
 	std::string creditLine(int index);
 	int bundledCount() const { return m_bundled; }
 
+	// Result of preload(): Ready = the image can be shown now,
+	// Loading = a download is running, Failed = it cannot be shown.
+	enum class PreloadResult { Ready, Loading, Failed };
+
+	// Make sure the image `index` is available locally. Starts a download
+	// when needed. Does not return the fallback image while loading.
+	PreloadResult preload(video::IVideoDriver *driver, int index);
+
 	// Returns the texture for `desired`. If it is a remote image that is not
 	// cached yet, the download starts and the local fallback image is returned
 	// instead (never two times the same bundled image while loading). `actual`

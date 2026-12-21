@@ -79,9 +79,9 @@ public class GameActivity extends SDLActivity {
 	enum DialogType { TEXT_INPUT, SELECTION_INPUT }
 	enum DialogState { DIALOG_SHOWN, DIALOG_INPUTTED, DIALOG_CANCELED }
 
-	private DialogType lastDialogType = DialogType.TEXT_INPUT;
-	private DialogState inputDialogState = DialogState.DIALOG_CANCELED;
-	private String messageReturnValue = "";
+	private volatile DialogType lastDialogType = DialogType.TEXT_INPUT;
+	private volatile DialogState inputDialogState = DialogState.DIALOG_CANCELED;
+	private volatile String messageReturnValue = "";
 	private int selectionReturnValue = 0;
 
 	private native void saveSettings();
@@ -99,6 +99,10 @@ public class GameActivity extends SDLActivity {
 	private boolean gameNotificationShown = false;
 
 	public void showTextInputDialog(String hint, String current, int editType) {
+		// Set the state before the dialog is shown so the game thread never
+		// reads the state of the previous dialog.
+		lastDialogType = DialogType.TEXT_INPUT;
+		inputDialogState = DialogState.DIALOG_SHOWN;
 		runOnUiThread(() -> showTextInputDialogUI(hint, current, editType));
 	}
 

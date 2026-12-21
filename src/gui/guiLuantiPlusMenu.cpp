@@ -704,20 +704,36 @@ void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 		}
 		m_bg_index = idx;
 		m_bg_last_switch_ms = now;
+		g_settings->set("lp_bg_index", std::to_string(m_bg_index));
 	}
-	// LuaCraft: never change the background twice in a row on fast section
-	// switches (debounce of 1.8 s).
-	const bool bg_wanted = m_bg_change_pending || now - m_bg_last_switch_ms > 20000;
-	if (bg_wanted && now - m_bg_last_switch_ms >= 1800) {
-		int idx = m_bg_index;
-		if (count > 1) {
-			u64 seed = now ^ (now >> 7) ^ ((u64)(uintptr_t)this << 3);
-			seed = seed * 6364136223846793005ull + 1442695040888963407ull;
-			idx = (m_bg_index + 1 + (int)((seed >> 33) % (u64)(count - 1))) % count;
-		}
-		m_bg_index = idx;
-		m_bg_change_pending = false;
+	// LuaCraft: one change per menu change. A new image is prepared first
+	// (downloaded when needed) so the fallback image never shows and is
+	// replaced a moment later. Quick section switches only keep the last one.
+	if (!m_bg_change_pending && now >= m_bg_last_switch_ms + 20000) {
+		m_bg_change_pending = true;
+		m_bg_candidate = -1;
+		m_bg_request_ms = now;
 		m_bg_last_switch_ms = now;
+	}
+	if (m_bg_change_pending && now >= m_bg_request_ms + 250) {
+		if (m_bg_candidate < 0 || m_bg_candidate >= count) {
+			int idx = m_bg_index;
+			if (count > 1) {
+				u64 seed = now ^ (now >> 7) ^ ((u64)(uintptr_t)this << 3);
+				seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+				idx = (m_bg_index + 1 + (int)((seed >> 33) % (u64)(count - 1))) % count;
+			}
+			m_bg_candidate = idx;
+		}
+		const LPShots::PreloadResult res = shots.preload(driver, m_bg_candidate);
+		if (res != LPShots::PreloadResult::Loading) {
+			m_bg_index = m_bg_candidate;
+			m_bg_candidate = -1;
+			m_bg_change_pending = false;
+			m_bg_last_switch_ms = now;
+			// Keep Lua dialogs on the same image as the menu.
+			g_settings->set("lp_bg_index", std::to_string(m_bg_index));
+		}
 	}
 	int actual = m_bg_index;
 	video::ITexture *tex = shots.getTexture(driver, m_bg_index, &actual);
@@ -966,6 +982,8 @@ void GUILuantiPlusMenu::switchSection(int section)
 			m_prev_section < (int)m_layout.titles.size()) ?
 			(f32)m_layout.titles[m_prev_section].UpperLeftCorner.Y : 0.0f;
 	m_bg_change_pending = true;
+	m_bg_candidate = -1;
+	m_bg_request_ms = now;
 	m_scroll_px = 0.0f;
 	m_notice.clear();
 	m_drag_active = false;

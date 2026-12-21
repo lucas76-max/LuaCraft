@@ -383,6 +383,19 @@ protected:
 	std::vector<gui::IGUIElement *> m_clickthrough_elements;
 	std::vector<std::pair<std::string, GUIScrollContainer *>> m_scroll_containers;
 
+	// Touch drag scrolling of scroll_containers (Android)
+	bool handleTouchScroll(const SEvent &event);
+	void resetTouchScroll();
+	GUIScrollContainer *findScrollContainer(const std::string &name) const;
+	bool m_touch_scroll_down = false;
+	bool m_touch_scroll_dragging = false;
+	s32 m_touch_scroll_start_x = 0;
+	s32 m_touch_scroll_start_y = 0;
+	s32 m_touch_scroll_last_x = 0;
+	s32 m_touch_scroll_last_y = 0;
+	std::string m_touch_scroll_name;
+	SEvent m_touch_scroll_down_evt{};
+
 	std::unique_ptr<GUIInventoryList::ItemSpec> m_selected_item;
 	u16 m_selected_amount = 0;
 	bool m_selected_dragging = false;

@@ -393,6 +393,7 @@ private:
 	bool isTouchShootlineUsed() const;
 #ifdef __ANDROID__
 	bool m_android_chat_open = false;
+	bool m_android_chat_seen_shown = false;
 #endif
 
 	float m_shutdown_progress = 0.0f;

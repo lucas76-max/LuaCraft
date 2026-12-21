@@ -89,6 +89,9 @@ int getInputDialogSelection();
 
 bool hasPhysicalKeyboardAndroid();
 
+// Language code of the device (for example "fr").
+std::string getLanguageAndroid();
+
 float getDisplayDensity();
 v2u32 getDisplaySize();
 

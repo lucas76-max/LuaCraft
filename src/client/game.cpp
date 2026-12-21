@@ -1406,6 +1406,14 @@ void Game::processUserInput(f32 dtime)
 		gui_chat_console->closeConsoleAtOnce();
 	}
 
+	if (gui_chat_console->isOpen() && gui_chat_console->consumeCloseRequest()) {
+		gui_chat_console->closeFromTouch();
+#ifdef __ANDROID__
+		m_android_chat_open = false;
+		m_android_chat_seen_shown = false;
+#endif
+	}
+
 	// Input handler step() (used by the random input generator)
 	input->step(dtime);
 
@@ -1439,6 +1447,7 @@ void Game::processKeyInput()
 	} else if (input->cancelPressed()) {
 #ifdef __ANDROID__
 		m_android_chat_open = false;
+		m_android_chat_seen_shown = false;
 #endif
 		if (!gui_chat_console->isOpenInhibited()) {
 			m_game_formspec.showPauseMenu();
@@ -1608,14 +1617,15 @@ void Game::openConsole(float scale, const wchar_t *line)
 	if (!porting::hasPhysicalKeyboardAndroid()) {
 		// Show the scrollable chat history while the native text input is open.
 		// A tap below the console or the back key closes it.
-		if (gui_chat_console->isOpenInhibited())
+		if (gui_chat_console->isOpenInhibited() || m_android_chat_open)
 			return;
 		gui_chat_console->openConsole(std::max(scale, 0.5f));
 		gui_chat_console->setCloseOnEnter(false);
 		if (line)
 			gui_chat_console->replaceAndAddToHistory(line);
-		porting::showTextInputDialog("", line ? wide_to_utf8(line) : "", 2);
 		m_android_chat_open = true;
+		m_android_chat_seen_shown = false;
+		porting::showTextInputDialog("", line ? wide_to_utf8(line) : "", 2);
 		return;
 	} else {
 #endif
@@ -1635,17 +1645,31 @@ void Game::openConsole(float scale, const wchar_t *line)
 void Game::handleAndroidChatInput()
 {
 	// It has to be a text input
-	if (m_android_chat_open && porting::getLastInputDialogType() == porting::TEXT_INPUT) {
-		porting::AndroidDialogState dialogState = porting::getInputDialogState();
-		if (dialogState == porting::DIALOG_INPUTTED) {
-			std::string text = porting::getInputDialogMessage();
-			if (!text.empty())
-				client->typeChatMessage(utf8_to_wide(text));
-		}
+	if (!m_android_chat_open ||
+			porting::getLastInputDialogType() != porting::TEXT_INPUT)
+		return;
+	porting::AndroidDialogState dialogState = porting::getInputDialogState();
+	if (dialogState == porting::DIALOG_SHOWN) {
+		m_android_chat_seen_shown = true;
+		return;
+	}
+	// Ignore the previous dialog state until the new dialog is shown.
+	if (!m_android_chat_seen_shown)
+		return;
+	if (dialogState == porting::DIALOG_INPUTTED) {
+		std::string text = porting::getInputDialogMessage();
+		m_android_chat_open = false;
+		m_android_chat_seen_shown = false;
+		if (!text.empty())
+			client->typeChatMessage(utf8_to_wide(text));
 		// The console stays open so the player can scroll the history. It
 		// closes when the player taps below it or presses back.
-		if (dialogState != porting::DIALOG_SHOWN)
-			m_android_chat_open = false;
+	} else {
+		// Canceled: close the history console.
+		m_android_chat_open = false;
+		m_android_chat_seen_shown = false;
+		if (gui_chat_console->isOpen())
+			gui_chat_console->closeFromTouch();
 	}
 }
 #endif

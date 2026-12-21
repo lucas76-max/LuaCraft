@@ -4,6 +4,8 @@
 
 #include "guiScrollContainer.h"
 #include <IGUIEnvironment.h>
+#include <algorithm>
+#include <cmath>
 
 GUIScrollContainer::GUIScrollContainer(gui::IGUIEnvironment *env,
 		gui::IGUIElement *parent, s32 id, const core::rect<s32> &rectangle,
@@ -93,6 +95,32 @@ void GUIScrollContainer::setScrollBar(GUIScrollBar *scrollbar)
 
 		m_scrollbar->setPageSize((total_content_px * scrollbar_px) / visible_content_px);
 	}
+}
+
+bool GUIScrollContainer::canTouchScroll() const
+{
+	return m_scrollbar && m_orientation != UNDEFINED && m_scrollfactor != 0.0f &&
+			m_scrollbar->getMax() != m_scrollbar->getMin();
+}
+
+bool GUIScrollContainer::scrollByTouch(s32 dx, s32 dy)
+{
+	if (!canTouchScroll())
+		return false;
+	const s32 delta_px = m_orientation == VERTICAL ? dy : dx;
+	if (delta_px == 0)
+		return false;
+	const s32 delta_pos = (s32)std::round((f32)delta_px / m_scrollfactor);
+	if (delta_pos == 0)
+		return false;
+	const s32 old_pos = m_scrollbar->getPos();
+	const s32 new_pos = std::clamp(old_pos + delta_pos,
+			m_scrollbar->getMin(), m_scrollbar->getMax());
+	if (new_pos == old_pos)
+		return false;
+	m_scrollbar->setPosFromTouch(new_pos);
+	updateScrolling();
+	return true;
 }
 
 void GUIScrollContainer::updateScrolling()

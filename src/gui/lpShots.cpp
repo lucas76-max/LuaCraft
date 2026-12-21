@@ -177,6 +177,38 @@ int LPShots::fallbackIndex(int desired) const
 	return desired % m_bundled;
 }
 
+LPShots::PreloadResult LPShots::preload(video::IVideoDriver *driver, int index)
+{
+	if (!driver)
+		return PreloadResult::Failed;
+	load();
+	const int n = (int)m_entries.size();
+	if (index < 0 || index >= n)
+		return PreloadResult::Failed;
+	pump();
+	const LPShotEntry &e = m_entries[index];
+	if (!e.file.empty()) {
+		const std::string path = porting::path_share + DIR_DELIM + "textures" +
+				DIR_DELIM + "base" + DIR_DELIM + "pack" + DIR_DELIM + e.file;
+		return driver->getTexture(path.c_str()) ?
+				PreloadResult::Ready : PreloadResult::Failed;
+	}
+	if (!e.remote.empty()) {
+		const std::string cache = cachePath(index);
+		if (!cache.empty() && fs::IsFile(cache))
+			return PreloadResult::Ready;
+		const u64 now = porting::getTimeMs();
+		const bool recently_failed = index < (int)m_failed_until.size() &&
+				m_failed_until[index] > now;
+		if (recently_failed)
+			return PreloadResult::Failed;
+		if (m_pending < 0)
+			startDownload(index);
+		return PreloadResult::Loading;
+	}
+	return PreloadResult::Failed;
+}
+
 video::ITexture *LPShots::getTexture(video::IVideoDriver *driver, int desired,
 		int *actual)
 {

@@ -3196,7 +3196,8 @@ void GUIFormSpecMenu::regenerateGui(v2u32 screensize)
 	parserData mydata;
 
 	// Preserve stuff only on same form, not on a new form.
-	if (m_text_dst->m_formname == m_last_formname) {
+	const bool same_form = (m_text_dst->m_formname == m_last_formname);
+	if (same_form) {
 		// Preserve tables/textlists
 		for (auto &m_table : m_tables) {
 			std::string tablename = m_table.first.fname;
@@ -3224,6 +3225,8 @@ void GUIFormSpecMenu::regenerateGui(v2u32 screensize)
 		// Discard active inventory list interaction
 		m_held_mouse_button = BET_OTHER;
 	}
+	if (!same_form)
+		resetTouchScroll();
 
 	if (m_held_mouse_button != BET_OTHER) {
 		// Inventory list interaction -> focus "this". See also: `setInitialFocus`
@@ -4410,8 +4413,135 @@ bool GUIFormSpecMenu::remapClickOutside(const SEvent &event)
 	return GUIModalMenu::remapClickOutside(event);
 }
 
+GUIScrollContainer *GUIFormSpecMenu::findScrollContainer(const std::string &name) const
+{
+	if (name.empty())
+		return nullptr;
+	for (const auto &c : m_scroll_containers) {
+		if (c.first == name)
+			return c.second;
+	}
+	return nullptr;
+}
+
+void GUIFormSpecMenu::resetTouchScroll()
+{
+	m_touch_scroll_down = false;
+	m_touch_scroll_dragging = false;
+	m_touch_scroll_name.clear();
+}
+
+bool GUIFormSpecMenu::handleTouchScroll(const SEvent &event)
+{
+	if (event.EventType != EET_TOUCH_INPUT_EVENT)
+		return false;
+	const auto &te = event.TouchInput;
+	if (te.touchedCount != 1) {
+		resetTouchScroll();
+		return false;
+	}
+	switch (te.Event) {
+	case ETIE_PRESSED_DOWN: {
+		resetTouchScroll();
+		const core::position2d<s32> pos(te.X, te.Y);
+		gui::IGUIElement *hovered =
+				Environment->getRootGUIElement()->getElementFromPoint(pos);
+		GUIScrollContainer *cont = nullptr;
+		bool on_scrollbar = false;
+		for (gui::IGUIElement *e = hovered; e && e != this; e = e->getParent()) {
+			if (e->getType() == gui::EGUIET_SCROLL_BAR) {
+				on_scrollbar = true;
+				break;
+			}
+			if (auto *sc = dynamic_cast<GUIScrollContainer *>(e)) {
+				cont = sc;
+				break;
+			}
+		}
+		if (!cont && !on_scrollbar) {
+			// Empty space inside a scroll area: use the area under the finger.
+			for (auto it = m_scroll_containers.rbegin();
+					it != m_scroll_containers.rend(); ++it) {
+				GUIScrollContainer *sc = it->second;
+				gui::IGUIElement *clipper = sc->getParent();
+				if (!clipper || !clipper->isVisible() || !sc->canTouchScroll())
+					continue;
+				if (clipper->getAbsolutePosition().isPointInside(pos)) {
+					cont = sc;
+					break;
+				}
+			}
+		}
+		if (!cont || on_scrollbar || !cont->canTouchScroll())
+			return false;
+		std::string name;
+		for (const auto &c : m_scroll_containers) {
+			if (c.second == cont) {
+				name = c.first;
+				break;
+			}
+		}
+		if (name.empty())
+			return false;
+		m_touch_scroll_down = true;
+		m_touch_scroll_dragging = false;
+		m_touch_scroll_name = name;
+		m_touch_scroll_start_x = te.X;
+		m_touch_scroll_start_y = te.Y;
+		m_touch_scroll_last_x = te.X;
+		m_touch_scroll_last_y = te.Y;
+		m_touch_scroll_down_evt = event;
+		// Swallow the press. A tap without drag is replayed on release.
+		return true;
+	}
+	case ETIE_MOVED: {
+		if (!m_touch_scroll_down)
+			return false;
+		if (!m_touch_scroll_dragging) {
+			const s32 thresh = std::max<s32>(10, imgsize.Y / 3);
+			if (std::abs(te.Y - m_touch_scroll_start_y) >= thresh ||
+					std::abs(te.X - m_touch_scroll_start_x) >= thresh)
+				m_touch_scroll_dragging = true;
+		}
+		if (m_touch_scroll_dragging) {
+			const s32 dx = te.X - m_touch_scroll_last_x;
+			const s32 dy = te.Y - m_touch_scroll_last_y;
+			if (GUIScrollContainer *cont = findScrollContainer(m_touch_scroll_name))
+				cont->scrollByTouch(dx, dy);
+		}
+		m_touch_scroll_last_x = te.X;
+		m_touch_scroll_last_y = te.Y;
+		return true;
+	}
+	case ETIE_LEFT_UP: {
+		if (!m_touch_scroll_down)
+			return false;
+		const bool dragged = m_touch_scroll_dragging;
+		const s32 tap_x = m_touch_scroll_start_x;
+		const s32 tap_y = m_touch_scroll_start_y;
+		SEvent down = m_touch_scroll_down_evt;
+		resetTouchScroll();
+		if (dragged)
+			return true;
+		// Simple tap: let the normal touch-to-mouse path handle it.
+		SEvent up = event;
+		up.TouchInput.X = tap_x;
+		up.TouchInput.Y = tap_y;
+		GUIModalMenu::preprocessEvent(down);
+		return GUIModalMenu::preprocessEvent(up);
+	}
+	default:
+		resetTouchScroll();
+		return false;
+	}
+}
+
 bool GUIFormSpecMenu::preprocessEvent(const SEvent& event)
 {
+	// LuaCraft: touch drag scrolling of scroll_containers.
+	if (handleTouchScroll(event))
+		return true;
+
 	// This must be done first so that GUIModalMenu can set m_pointer_type
 	// correctly.
 	if (GUIModalMenu::preprocessEvent(event))

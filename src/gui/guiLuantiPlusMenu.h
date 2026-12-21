@@ -127,6 +127,8 @@ private:
 	int m_bg_actual_index = -1;
 	bool m_bg_first = true;
 	bool m_bg_change_pending = false;
+	int m_bg_candidate = -1;
+	u64 m_bg_request_ms = 0;
 	u64 m_bg_last_switch_ms = 0;
 	u64 m_bg_anim_ms = 0;
 	video::ITexture *m_bg_tex = nullptr;

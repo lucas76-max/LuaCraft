@@ -767,13 +767,44 @@ local function lp_esc(text)
 	return core.formspec_escape(tostring(text or ""))
 end
 
+local function lp_utf8_len(text)
+	if utf8 and utf8.len then
+		local n = utf8.len(text)
+		if n then
+			return n
+		end
+	end
+	return #text
+end
+
+local function lp_wrap(text, text_w, size_mult)
+	text = tostring(text or "")
+	local max_chars = math.max(8, math.floor(text_w / (0.34 * (size_mult or 1.0))))
+	if lp_utf8_len(text) <= max_chars then
+		return { text }
+	end
+	return core.wrap_text(text, max_chars, true)
+end
+
 local function lp_desc_lines(setting, text_w)
 	if not setting.comment or setting.comment == "" then
 		return {}
 	end
-	local text = fgettext(setting.comment)
-	local max_chars = math.max(12, math.floor(text_w / (0.225 * 0.84)))
-	return core.wrap_text(text, max_chars, true)
+	return lp_wrap(fgettext(setting.comment), text_w, 1.0)
+end
+
+local function lp_btn_width(text, min_w, mult)
+	return math.max(min_w, lp_utf8_len(tostring(text or "")) * 0.34 * (mult or 1.0) + 0.56)
+end
+
+local function lp_field_style(lp, name, size_mult)
+	return "style[" .. name .. ";border=false;bgcolor=#00000000;textcolor=" ..
+		lp.C.title .. ";font_size=*" .. string.format("%.2f", size_mult or 1.15) .. "]"
+end
+
+local function lp_field_bg(lp, x, y, w, h)
+	return "background9[" .. lp.rect(x, y, w, h) .. ";" ..
+		lp.tex("lp_field.png") .. ";false;12]"
 end
 
 local function lp_default_text(setting)
@@ -810,16 +841,17 @@ local function lp_default_text(setting)
 	return tostring(default)
 end
 
-local function lp_reset_button(lp, idx, comp, x, y)
+local function lp_reset_button(lp, idx, comp, x, y, size)
 	if not comp.setting then
 		return ""
 	end
+	size = size or 1.30
 	local default = lp_default_text(comp.setting)
 	local tip = default and
 			fgettext("Reset setting to default: $1", tostring(default)) or
 			fgettext("Reset setting to default")
 	return lp.icon_button_style("reset_" .. idx, 2) ..
-		"image_button[" .. lp.rect(x, y, 0.42, 0.42) .. ";" ..
+		"image_button[" .. lp.rect(x, y, size, size) .. ";" ..
 		lp.tex("settings_reset.png") .. ";reset_" .. idx .. ";]" ..
 		"tooltip[reset_" .. idx .. ";" .. lp_esc(tip) .. "]"
 end
@@ -832,92 +864,140 @@ local function get_formspec_lp(dialogdata, lp)
 	local show_advanced = core.settings:get_bool("show_advanced")
 	local C = lp.C
 
+	-- Layout: use the whole screen. max_formspec_size is in formspec units.
+	local win = core.get_window_info and core.get_window_info() or nil
+	local maxw = (win and win.max_formspec_size and win.max_formspec_size.x) or lp.W
+	local maxh = (win and win.max_formspec_size and win.max_formspec_size.y) or lp.H
+	local pad = 0.03
+	local W = maxw * (1 - 2 * pad)
+	local H = maxh * (1 - 2 * pad)
+	local m = 0.32
+	local GAP = 0.30
+	local BTN_H = 1.50
+
 	local fs = {
 		"formspec_version[6]",
-		"size[" .. lp.n(lp.W) .. "," .. lp.n(lp.H) .. ",false]",
+		"size[" .. lp.n(W) .. "," .. lp.n(H) .. "]",
 		"anchor[0.5,0.5]",
-		lp.dialog_body(lp.W, lp.H),
+		"padding[" .. lp.n(pad) .. "," .. lp.n(pad) .. "]",
+		lp.dialog_body(W, H),
 		"style_type[button_key;bgimg=" .. lp.tex("lp_btn_ghost.png") ..
 			";bgimg_hovered=" .. lp.tex("lp_btn_ghost_hover.png") ..
 			";bgimg_pressed=" .. lp.tex("lp_btn_ghost_pressed.png") ..
-			";bgimg_middle=10;textcolor=#D6D6D6;border=false;font_size=*1.0]",
-
-		-- Header
-		lp.label(0.45, 0.24, fgettext("Settings"),
-				{ size = "*1.85", bold = true, color = C.title }),
-		lp.label(0.47, 1.00, fgettext("Interface, graphics, sound and controls."),
-				{ size = "*0.86", color = C.muted }),
-		-- Search
-		lp.search_field(11.20, 0.44, 5.20, 0.62, "search_query", query),
-		"field_enter_after_edit[search_query;true]",
-		"field_close_on_enter[search_query;false]",
-		lp.icon_button("search", 16.55, 0.46, 0.58, "search.png", fgettext("Search")),
-		lp.icon_button("search_clear", 17.16, 0.46, 0.58, "clear.png", fgettext("Clear")),
-
-		-- Left card: page list
-		lp.bg(0.45, 1.62, 4.55, 7.52, "card"),
-		"scroll_container[0.62,1.80;4.02,7.16;leftscroll;vertical;0.12;0]",
+			";bgimg_middle=10;textcolor=#D6D6D6;border=false;font_size=*1.15]",
 	}
+	local function add(...)
+		for i = 1, select("#", ...) do
+			local v = select(i, ...)
+			if v and v ~= "" then
+				fs[#fs + 1] = v
+			end
+		end
+	end
 
-	local y = 0.02
+	-- Header: title and search.
+	add(lp.label(m, m + 0.02, fgettext("Settings"),
+		{ size = "*2.10", bold = true, color = C.title }))
+	local icon_sz = 1.55
+	local clear_x = W - m - icon_sz
+	local search_x = clear_x - icon_sz - 0.10
+	local search_w = math.min(11.0, W * 0.36)
+	local field_x = search_x - 0.20 - search_w
+	local hy = m + 0.02
+	add(lp.icon_button("search", search_x, hy, icon_sz, "search.png", fgettext("Search")))
+	add(lp.icon_button("search_clear", clear_x, hy, icon_sz, "clear.png", fgettext("Clear")))
+	add(lp_field_style(lp, "search_query", 1.18))
+	add(lp_field_bg(lp, field_x, hy, search_w, icon_sz))
+	add("field[" .. lp.rect(field_x + 0.22, hy + 0.14, search_w - 0.44, icon_sz - 0.28) ..
+		";search_query;;" .. lp_esc(query) .. "]")
+	add("field_enter_after_edit[search_query;true]")
+	add("field_close_on_enter[search_query;false]")
+
+	-- Body area between header and footer.
+	local foot_y = H - m - BTN_H
+	local body_top = m + 1.86
+	local body_h = foot_y - 0.28 - body_top
+	if body_h < 2.0 then
+		body_h = 2.0
+	end
+	local bar_w = 0.24
+
+	-- Left column: page list.
+	local side_w = math.min(9.4, math.max(6.1, W * 0.30))
+	add(lp.bg(m, body_top, side_w, body_h, "card"))
+	local sb_x = m + 0.14
+	local sb_y = body_top + 0.14
+	local sb_h = body_h - 0.28
+	local sb_w = side_w - 0.40
+	local page_btn_w = side_w - 0.44
+	local sb_fs = (side_w < 7.6) and "*0.86" or "*1.02"
+	local left_items = {}
+	local ly = 0.06
 	local last_section = nil
-	local left_w = 3.84
 	for _, other_page in ipairs(filtered_pages) do
 		if other_page.section ~= last_section then
 			if last_section ~= nil or other_page.section ~= nil then
-				fs[#fs + 1] = lp.micro(0.06, y + 0.05,
-						fgettext(other_page.section or "General"), { size = "*0.72" })
-				y = y + 0.40
+				left_items[#left_items + 1] = lp.micro(0.16, ly + 0.08,
+					fgettext(other_page.section or "General"), { size = "*0.88" })
+				ly = ly + 0.86
 			end
 			last_section = other_page.section
 		end
 		local active = other_page.id == page_id
-		fs[#fs + 1] = lp.btn_style("page_" .. other_page.id,
-				active and "primary" or "ghost", ";font_size=*1.0")
-		fs[#fs + 1] = ("button[0.02,%s;%s,0.54;page_%s;%s]"):format(
-				lp.n(y), lp.n(left_w), other_page.id,
-				lp_esc(fgettext(other_page.title)))
-		y = y + 0.62
+		left_items[#left_items + 1] = lp.btn_style("page_" .. other_page.id,
+			active and "primary" or "ghost", ";font_size=" .. sb_fs)
+		left_items[#left_items + 1] = "button[" .. lp.rect(0.16, ly, page_btn_w, BTN_H) ..
+			";page_" .. other_page.id .. ";" .. lp_esc(fgettext(other_page.title)) .. "]"
+		ly = ly + BTN_H + 0.12
 	end
 	if #filtered_pages == 0 then
-		fs[#fs + 1] = lp.label(0.06, y + 0.06, fgettext("No results"),
-				{ size = "*1.0", color = C.muted })
-		y = y + 0.5
+		left_items[#left_items + 1] = lp.label(0.20, ly + 0.10, fgettext("No results"),
+			{ size = "*1.05", color = C.muted })
+		ly = ly + 1.0
 	end
-	fs[#fs + 1] = "scroll_container_end[]"
-	if y > 7.16 then
-		fs[#fs + 1] = ("scrollbar[4.68,1.80;0.18,7.16;vertical;leftscroll;%s]"):format(
-				lp.n(dialogdata.leftscroll or 0))
+	add("scroll_container[" .. lp.rect(sb_x, sb_y, sb_w, sb_h) .. ";leftscroll;vertical;0.10;0]")
+	for _, s in ipairs(left_items) do
+		add(s)
+	end
+	add("scroll_container_end[]")
+	if ly > sb_h - 0.04 then
+		add("scrollbar[" .. lp.rect(m + side_w - 0.42, sb_y, bar_w, sb_h) ..
+			";vertical;leftscroll;" .. lp.n(dialogdata.leftscroll or 0) .. "]")
 	end
 
-	-- Right card: current page
-	fs[#fs + 1] = lp.bg(5.25, 1.62, 12.70, 7.52, "card")
+	-- Right column: current page.
+	local cx = m + side_w + GAP
+	local cw = W - m - cx
+	add(lp.bg(cx, body_top, cw, body_h, "card"))
+	local rx = cx + 0.38
+	local title_w = cw - 0.76
 	local title = page and fgettext(page.title) or fgettext("No results")
-	local title_lines = core.wrap_text(title, 46, true)
-	local ty = 1.78
+	local title_lines = lp_wrap(title, title_w, 2.0)
+	local ty = body_top + 0.20
 	for _, line in ipairs(title_lines) do
-		fs[#fs + 1] = lp.label(5.48, ty, line,
-				{ size = "*1.55", bold = true, color = C.title })
-		ty = ty + 0.50
+		add(lp.label(rx, ty, line, { size = "*2.00", bold = true, color = C.title }))
+		ty = ty + 1.45
 	end
-	fs[#fs + 1] = lp.line(5.48, ty, 12.24)
-	local content_y = ty + 0.12
-	local content_h = 9.02 - content_y
-	fs[#fs + 1] = ("scroll_container[5.48,%s;12.02,%s;rightscroll;vertical;0.10;0.10]"):format(
-			lp.n(content_y), lp.n(content_h))
+	local sep_y = ty + 0.12
+	add(lp.line(rx, sep_y, title_w))
+	local content_y = sep_y + 0.22
+	local content_h = (body_top + body_h - 0.24) - content_y
+	local content_w = cw - 0.76 - bar_w - 0.10
+	add("scroll_container[" .. lp.rect(rx, content_y, content_w, content_h) ..
+		";rightscroll;vertical;0.10;0.10]")
 
 	if not dialogdata.components then
 		dialogdata.components = page and build_page_components(page) or {}
 	end
 
 	local comps = dialogdata.components
-	local card_w = 11.86
-	local pad = 0.22
-	local text_x = pad
-	local text_w = 6.15
-	local ctrl_x = 6.72
-	local ctrl_w = 4.60
-	local reset_x = card_w - 0.58
+	local card_w = content_w
+	local cpad = 0.30
+	local reset_sz = 1.35
+	local ctrl_w = math.min(8.6, math.max(4.2, card_w * 0.36))
+	local reset_x = card_w - cpad - reset_sz
+	local ctrl_x = reset_x - 0.28 - ctrl_w
+	local text_w = ctrl_x - cpad - 0.30
 	local cy = 0.0
 
 	for i, comp in ipairs(comps) do
@@ -925,70 +1005,96 @@ local function get_formspec_lp(dialogdata, lp)
 		local ctype = setting and setting.type or nil
 
 		if comp.id == "__language" then
-			-- Language picker: two columns of buttons.
+			-- Language picker: system language on its own row, then a grid.
 			local lang = get_setting_info("language")
 			local labels = (lang and lang.option_labels) or {}
 			local current = core.settings:get("language") or ""
-			local col_w = (card_w - 2 * pad - 0.14) / 2
-			local row_h = 0.50
-			fs[#fs + 1] = lp.label(pad, cy + 0.02,
-					fgettext("Choose the interface language."),
-					{ size = "*0.88", color = C.muted })
-			local hy = cy + 0.46
-			local col = 0
-			for idx, value in ipairs(lang and lang.values or {}) do
+			local inner_w = card_w - 2 * cpad
+			local intro = lp_wrap(fgettext("Choose the interface language."), inner_w, 1.05)
+			local parts = {}
+			local ry = 0.26
+			for _, line in ipairs(intro) do
+				parts[#parts + 1] = lp.label(cpad, cy + ry, line, { size = "*1.05", color = C.muted })
+				ry = ry + 0.82
+			end
+			ry = ry + 0.16
+			local values = (lang and lang.values) or {}
+			local grid_values = {}
+			for idx, value in ipairs(values) do
 				local name = labels[value]
 				if value == "" then
 					name = fgettext("(Use system language)")
 				end
 				name = name or value
-				local bx = pad + col * (col_w + 0.14)
-				local active = value == current
-				fs[#fs + 1] = lp.btn_style("lp_lang_" .. idx,
-						active and "primary" or "ghost", ";font_size=*0.98")
-				fs[#fs + 1] = ("button[%s,%s;%s,%s;lp_lang_%d;%s]"):format(
-						lp.n(bx), lp.n(hy), lp.n(col_w), lp.n(row_h), idx,
-						lp_esc(name))
+				if value == "" then
+					local active = value == current
+					parts[#parts + 1] = lp.btn_style("lp_lang_" .. idx,
+						active and "primary" or "ghost", ";font_size=*1.05")
+					parts[#parts + 1] = "button[" .. lp.rect(cpad, cy + ry, inner_w, 1.42) ..
+						";lp_lang_" .. idx .. ";" .. lp_esc(name) .. "]"
+					ry = ry + 1.42 + 0.18
+				else
+					grid_values[#grid_values + 1] = { idx = idx, value = value, name = name }
+				end
+			end
+			local cols = math.floor(inner_w / 8.8)
+			if cols < 1 then
+				cols = 1
+			elseif cols > 2 then
+				cols = 2
+			end
+			local gap = 0.16
+			local bw = (inner_w - (cols - 1) * gap) / cols
+			local bh = 1.36
+			local col = 0
+			for _, item in ipairs(grid_values) do
+				local bx = cpad + col * (bw + gap)
+				local active = item.value == current
+				parts[#parts + 1] = lp.btn_style("lp_lang_" .. item.idx,
+					active and "primary" or "ghost", ";font_size=*0.95")
+				parts[#parts + 1] = "button[" .. lp.rect(bx, cy + ry, bw, bh) ..
+					";lp_lang_" .. item.idx .. ";" .. lp_esc(item.name) .. "]"
 				col = col + 1
-				if col >= 2 then
+				if col >= cols then
 					col = 0
-					hy = hy + row_h + 0.10
+					ry = ry + bh + 0.12
 				end
 			end
 			if col > 0 then
-				hy = hy + row_h + 0.10
+				ry = ry + bh + 0.12
 			end
-			fs[#fs + 1] = lp.label(pad, hy + 0.04,
-					fgettext("The language is applied immediately."),
-					{ size = "*0.80", color = C.faint })
-			cy = hy + 0.42
+			local note = lp_wrap(fgettext("The language is applied immediately."), inner_w, 0.95)
+			ry = ry + 0.04
+			for _, line in ipairs(note) do
+				parts[#parts + 1] = lp.label(cpad, cy + ry, line, { size = "*0.95", color = C.faint })
+				ry = ry + 0.72
+			end
+			local card_h = ry + 0.14
+			add(lp.bg(0, cy, card_w, card_h, "dark"))
+			for _, p in ipairs(parts) do
+				add(p)
+			end
+			cy = cy + card_h + 0.16
 
 		elseif setting == nil then
+			local inner_w = card_w - 2 * cpad
+			local cfs, used_h = comp:get_formspec(inner_w)
+			used_h = used_h or 0.4
+			local extra = comp.on_submit and 0.60 or 0.50
+			local factor = comp.on_submit and 1.15 or 1.30
+			local card_h = math.max(used_h * factor, 0.8) + extra
+			add(lp.bg(0, cy, card_w, card_h, "dark"))
+			add("container[" .. lp.n(cpad) .. "," .. lp.n(cy + 0.28) .. "]")
 			if comp.on_submit then
-				-- Custom component (e.g. touchscreen layout button).
-				local avail_w = card_w - 2 * pad
-				local cfs, used_h = comp:get_formspec(avail_w)
-				used_h = math.max(used_h or 0.6, 0.6)
-				local h = used_h + 0.40
-				fs[#fs + 1] = lp.bg(0, cy, card_w, h, "dark")
-				fs[#fs + 1] = ("container[%s,%s]"):format(lp.n(pad), lp.n(cy + 0.20))
-				fs[#fs + 1] = cfs
-				fs[#fs + 1] = "container_end[]"
-				cy = cy + h + 0.14
-			else
-				-- Heading, note or unavailable list.
-				local cfs, used_h = comp:get_formspec(card_w - 0.10)
-				used_h = used_h or 0.4
-				fs[#fs + 1] = ("container[0.06,%s]"):format(lp.n(cy + 0.04))
-				fs[#fs + 1] = cfs
-				fs[#fs + 1] = "container_end[]"
-				cy = cy + used_h + 0.18
+				add("style_type[button;font_size=*1.12]")
 			end
+			add(cfs)
+			add("container_end[]")
+			cy = cy + card_h + 0.16
 
 		else
 			local sname = setting.name
 			local label = lp_get_label(setting)
-			local desc = lp_desc_lines(setting, text_w)
 			local value = core.settings:get(sname)
 			local is_bool = ctype == "bool"
 			local is_enum = ctype == "enum"
@@ -999,91 +1105,103 @@ local function get_formspec_lp(dialogdata, lp)
 			local is_fallback = not (is_bool or is_enum or is_flags or is_v3f or is_field)
 
 			if is_fallback then
-				-- Key bindings, noise parameters: use the original component.
-				local avail_w = card_w - 0.22 - 0.56
+				-- Key bindings, noise parameters: original component, bigger text.
+				local avail_w = card_w - cpad - reset_sz - 0.28 - cpad
 				local cfs, used_h = comp:get_formspec(avail_w)
-				used_h = math.max(used_h or 0.6, 0.6)
-				local card_h = used_h + 0.40
-				fs[#fs + 1] = lp.bg(0, cy, card_w, card_h, "dark")
-				fs[#fs + 1] = ("container[0.22,%s]"):format(lp.n(cy + 0.18))
-				fs[#fs + 1] = cfs
-				fs[#fs + 1] = "container_end[]"
+				local card_h = math.max(used_h or 0.8, 0.8) + 0.70
+				add(lp.bg(0, cy, card_w, card_h, "dark"))
+				add("container[" .. lp.n(cpad) .. "," .. lp.n(cy + 0.28) .. "]")
+				add("style_type[label;font_size=*1.15]")
+				add("style_type[button_key;font_size=*1.25]")
+				add(cfs)
+				add("container_end[]")
 				if core.settings:has(sname) then
-					fs[#fs + 1] = lp_reset_button(lp, i, comp, reset_x, cy + 0.16)
+					add(lp_reset_button(lp, i, comp, reset_x, cy + 0.26, reset_sz))
 				end
-				cy = cy + card_h + 0.14
+				cy = cy + card_h + 0.16
 			else
-				local card_h = 0.82 + #desc * 0.27
-				if is_enum then
-					card_h = math.max(card_h, 1.00)
-				elseif is_flags then
+				local label_lines = lp_wrap(label, text_w, 1.22)
+				local desc = lp_desc_lines(setting, text_w)
+				local ctrl_h = 1.50
+				if is_flags then
 					local rows = math.ceil(#(setting.possible or {}) / 2)
-					card_h = math.max(card_h, 0.24 + rows * 0.54)
+					ctrl_h = math.max(1.50, rows * 1.54 - 0.04)
 				end
-				fs[#fs + 1] = lp.bg(0, cy, card_w, card_h, "dark")
-				-- Title and description on the left.
-				fs[#fs + 1] = lp.label(text_x, cy + 0.13, label,
-						{ size = "*1.08", bold = true, color = C.title })
-				local dy = cy + 0.56
+				local text_h = 0.26 + #label_lines * 0.98 + 0.04 + #desc * 0.80 + 0.24
+				local card_h = math.max(ctrl_h + 0.56, text_h)
+				add(lp.bg(0, cy, card_w, card_h, "dark"))
+				local lly = cy + 0.26
+				for _, line in ipairs(label_lines) do
+					add(lp.label(cpad, lly, line,
+						{ size = "*1.22", bold = true, color = C.title }))
+					lly = lly + 0.98
+				end
+				local dly = lly + 0.04
 				for _, line in ipairs(desc) do
-					fs[#fs + 1] = lp.label(text_x, dy, line,
-							{ size = "*0.84", color = C.muted })
-					dy = dy + 0.27
+					add(lp.label(cpad, dly, line,
+						{ size = "*1.00", color = C.muted }))
+					dly = dly + 0.80
 				end
+
+				local ctrl_y = cy + (card_h - ctrl_h) / 2
+				local reset_y = cy + (card_h - reset_sz) / 2
 				if core.settings:has(sname) then
-					fs[#fs + 1] = lp_reset_button(lp, i, comp, reset_x, cy + 0.14)
+					add(lp_reset_button(lp, i, comp, reset_x, reset_y, reset_sz))
 				end
-				local ctrl_y = cy + 0.14
+
 				if is_bool then
 					local bv = core.settings:get_bool(sname, core.is_yes(setting.default))
 					local bname = "lp_bool_" .. sname
-					fs[#fs + 1] = lp.btn_style(bname,
-							bv and "primary" or "ghost", ";font_size=*1.0")
-					fs[#fs + 1] = ("button[%s,%s;%s,0.54;%s;%s]"):format(
-							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(ctrl_w), bname,
-							lp_esc(bv and fgettext("Enabled") or fgettext("Disabled")))
+					add(lp.btn_style(bname, bv and "primary" or "ghost", ";font_size=*1.15"))
+					add("button[" .. lp.rect(ctrl_x, ctrl_y, ctrl_w, 1.50) .. ";" .. bname .. ";" ..
+						lp_esc(bv and fgettext("Enabled") or fgettext("Disabled")) .. "]")
 				elseif is_enum then
 					local sel = value or setting.default
-					local labels = setting.option_labels or {}
+					local labels_e = setting.option_labels or {}
 					local items = {}
 					for idx, opt in ipairs(setting.values) do
-						items[idx] = lp_esc(labels[opt] or opt)
+						items[idx] = lp_esc(labels_e[opt] or opt)
 					end
 					local sel_idx = table.indexof(setting.values, sel)
 					if sel_idx < 1 then
 						sel_idx = 1
 					end
-					fs[#fs + 1] = ("dropdown[%s,%s;%s;%s;%s;%d;true]"):format(
-							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(ctrl_w), sname,
-							table.concat(items, ","), sel_idx)
+					add(lp_field_style(lp, sname, 1.22))
+					add(lp_field_bg(lp, ctrl_x, ctrl_y, ctrl_w, 1.50))
+					add("dropdown[" .. lp.n(ctrl_x + 0.16) .. "," .. lp.n(ctrl_y + 0.32) .. ";" ..
+						lp.n(ctrl_w - 0.32) .. ";" .. sname .. ";" .. table.concat(items, ",") ..
+						";" .. sel_idx .. ";true]")
 				elseif is_field then
 					local fval = value or setting.default or ""
-					local btn_w = 1.10
-					local fw = ctrl_w - btn_w - 0.10
-					fs[#fs + 1] = ("field[%s,%s;%s,0.54;%s;;%s]"):format(
-							lp.n(ctrl_x), lp.n(ctrl_y), lp.n(fw), sname, lp_esc(fval))
-					fs[#fs + 1] = "field_enter_after_edit[" .. sname .. ";true]"
-					fs[#fs + 1] = "field_close_on_enter[" .. sname .. ";false]"
-					fs[#fs + 1] = lp.btn_style("set_" .. sname, "ghost", ";font_size=*0.96")
-					fs[#fs + 1] = ("button[%s,%s;%s,0.54;set_%s;%s]"):format(
-							lp.n(ctrl_x + fw + 0.10), lp.n(ctrl_y), lp.n(btn_w),
-							sname, lp_esc(fgettext("Set")))
+					local btn_w = math.min(2.30, ctrl_w * 0.34)
+					local fw = ctrl_w - btn_w - 0.16
+					add(lp_field_style(lp, sname, 1.15))
+					add(lp_field_bg(lp, ctrl_x, ctrl_y, fw, 1.50))
+					add("field[" .. lp.rect(ctrl_x + 0.20, ctrl_y + 0.14, fw - 0.40, 1.22) ..
+						";" .. sname .. ";;" .. lp_esc(fval) .. "]")
+					add("field_enter_after_edit[" .. sname .. ";true]")
+					add("field_close_on_enter[" .. sname .. ";false]")
+					add(lp.btn_style("set_" .. sname, "ghost", ";font_size=*1.12"))
+					add("button[" .. lp.rect(ctrl_x + ctrl_w - btn_w, ctrl_y, btn_w, 1.50) ..
+						";set_" .. sname .. ";" .. lp_esc(fgettext("Set")) .. "]")
 				elseif is_v3f then
 					local vec = vector.from_string(value or setting.default or "0,0,0")
-					local btn_w = 1.05
-					local fw = (ctrl_w - btn_w - 0.10 - 2 * 0.08) / 3
+					local btn_w = math.min(2.10, ctrl_w * 0.30)
+					local gapf = 0.10
+					local fw = (ctrl_w - btn_w - 0.16 - 2 * gapf) / 3
 					for k, axis in ipairs({"x", "y", "z"}) do
-						local fx = ctrl_x + (k - 1) * (fw + 0.08)
-						fs[#fs + 1] = ("field[%s,%s;%s,0.54;%s_%s;;%s]"):format(
-								lp.n(fx), lp.n(ctrl_y), lp.n(fw), sname, axis,
-								lp_esc(string.format("%g", vec[axis] or 0)))
-						fs[#fs + 1] = "field_enter_after_edit[" .. sname .. "_" .. axis .. ";true]"
-						fs[#fs + 1] = "field_close_on_enter[" .. sname .. "_" .. axis .. ";false]"
+						local fx = ctrl_x + (k - 1) * (fw + gapf)
+						add(lp_field_style(lp, sname .. "_" .. axis, 1.15))
+						add(lp_field_bg(lp, fx, ctrl_y, fw, 1.50))
+						add("field[" .. lp.rect(fx + 0.16, ctrl_y + 0.14, fw - 0.32, 1.22) ..
+							";" .. sname .. "_" .. axis .. ";;" ..
+							lp_esc(string.format("%g", vec[axis] or 0)) .. "]")
+						add("field_enter_after_edit[" .. sname .. "_" .. axis .. ";true]")
+						add("field_close_on_enter[" .. sname .. "_" .. axis .. ";false]")
 					end
-					fs[#fs + 1] = lp.btn_style("set_" .. sname, "ghost", ";font_size=*0.96")
-					fs[#fs + 1] = ("button[%s,%s;%s,0.54;set_%s;%s]"):format(
-							lp.n(ctrl_x + ctrl_w - btn_w), lp.n(ctrl_y), lp.n(btn_w),
-							sname, lp_esc(fgettext("Set")))
+					add(lp.btn_style("set_" .. sname, "ghost", ";font_size=*1.12"))
+					add("button[" .. lp.rect(ctrl_x + ctrl_w - btn_w, ctrl_y, btn_w, 1.50) ..
+						";set_" .. sname .. ";" .. lp_esc(fgettext("Set")) .. "]")
 				elseif is_flags then
 					local possible = setting.possible or {}
 					local state = {}
@@ -1106,44 +1224,65 @@ local function get_formspec_lp(dialogdata, lp)
 					if value then
 						apply_flags(value)
 					end
-					local col_w = (ctrl_w - 0.10) / 2
+					local col_w = (ctrl_w - 0.16) / 2
+					local bh = 1.42
 					for k, p in ipairs(possible) do
 						local col = (k - 1) % 2
 						local row = math.floor((k - 1) / 2)
-						local bx = ctrl_x + col * (col_w + 0.10)
-						local by = ctrl_y + row * 0.54
+						local bx = ctrl_x + col * (col_w + 0.16)
+						local by = cy + (card_h - ctrl_h) / 2 + row * (bh + 0.12)
 						local fname = "lp_flag_" .. sname .. "_" .. p
-						fs[#fs + 1] = lp.btn_style(fname,
-								state[p] and "primary" or "ghost", ";font_size=*0.92")
-						fs[#fs + 1] = ("button[%s,%s;%s,0.46;%s;%s]"):format(
-								lp.n(bx), lp.n(by), lp.n(col_w), fname,
-								lp_esc(fgettext(p)))
+						add(lp.btn_style(fname, state[p] and "primary" or "ghost",
+							";font_size=*1.05"))
+						add("button[" .. lp.rect(bx, by, col_w, bh) .. ";" .. fname .. ";" ..
+							lp_esc(fgettext(p)) .. "]")
 					end
 				end
-				cy = cy + card_h + 0.14
+				cy = cy + card_h + 0.16
 			end
 		end
 	end
 
-	fs[#fs + 1] = "scroll_container_end[]"
+	add("scroll_container_end[]")
 	if cy > content_h then
-		fs[#fs + 1] = ("scrollbar[17.56,%s;0.18,%s;vertical;rightscroll;%s]"):format(
-				lp.n(content_y), lp.n(content_h), lp.n(dialogdata.rightscroll or 0))
+		add("scrollbar[" .. lp.rect(cx + cw - 0.38 - bar_w, content_y, bar_w, content_h) ..
+			";vertical;rightscroll;" .. lp.n(dialogdata.rightscroll or 0) .. "]")
 	end
 
-	-- Bottom bar
-	fs[#fs + 1] = lp.btn_style("back", "ghost", ";font_size=*1.0")
-	fs[#fs + 1] = ("button[0.45,9.42;2.30,0.54;back;%s]"):format(lp_esc(fgettext("Back")))
-	fs[#fs + 1] = lp.btn_style("lp_toggle_advanced",
-			show_advanced and "primary" or "ghost", ";font_size=*0.96")
-	fs[#fs + 1] = ("button[2.90,9.42;2.85,0.54;lp_toggle_advanced;%s]"):format(
-			lp_esc(fgettext("Advanced settings")))
-	fs[#fs + 1] = lp.btn_style("lp_toggle_technical",
-			show_technical and "primary" or "ghost", ";font_size=*0.96")
-	fs[#fs + 1] = ("button[5.90,9.42;3.00,0.54;lp_toggle_technical;%s]"):format(
-			lp_esc(fgettext("Technical names")))
-	fs[#fs + 1] = lp.label(13.20, 9.53, "LuaCraft  -  Luanti 5.18.1",
-			{ size = "*0.80", color = C.faint, align = "right", w = 4.75, h = 0.36 })
+	-- Footer: back and toggles.
+	local foot_mult = 1.05
+	local back_txt = fgettext("Back")
+	local adv_txt = fgettext("Advanced settings")
+	local tech_txt = fgettext("Technical names")
+	local back_w = lp_btn_width(back_txt, 2.60, foot_mult)
+	local adv_w = lp_btn_width(adv_txt, 4.40, foot_mult)
+	local tech_w = lp_btn_width(tech_txt, 4.00, foot_mult)
+	local max_w = W - 2 * m
+	if back_w + adv_w + tech_w + 0.48 > max_w then
+		foot_mult = 0.95
+		back_w = lp_btn_width(back_txt, 2.30, foot_mult)
+		adv_w = lp_btn_width(adv_txt, 3.80, foot_mult)
+		tech_w = lp_btn_width(tech_txt, 3.40, foot_mult)
+	end
+	local fmult = string.format("%.2f", foot_mult)
+	local fx = m
+	add(lp.btn_style("back", "ghost", ";font_size=*" .. fmult))
+	add("button[" .. lp.rect(fx, foot_y, back_w, BTN_H) .. ";back;" .. lp_esc(back_txt) .. "]")
+	fx = fx + back_w + 0.24
+	add(lp.btn_style("lp_toggle_advanced", show_advanced and "primary" or "ghost",
+		";font_size=*" .. fmult))
+	add("button[" .. lp.rect(fx, foot_y, adv_w, BTN_H) .. ";lp_toggle_advanced;" ..
+		lp_esc(adv_txt) .. "]")
+	fx = fx + adv_w + 0.24
+	add(lp.btn_style("lp_toggle_technical", show_technical and "primary" or "ghost",
+		";font_size=*" .. fmult))
+	add("button[" .. lp.rect(fx, foot_y, tech_w, BTN_H) .. ";lp_toggle_technical;" ..
+		lp_esc(tech_txt) .. "]")
+	fx = fx + tech_w + 0.30
+	if fx + 4.8 < W - m then
+		add(lp.label(W - m - 4.8, foot_y + 0.40, "LuaCraft  -  Luanti 5.18.1",
+			{ size = "*0.90", color = C.faint, align = "right", w = 4.8, h = 0.7 }))
+	end
 
 	return table.concat(fs, "")
 end

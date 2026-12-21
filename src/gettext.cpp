@@ -151,6 +151,17 @@ void init_gettext(const char *path, const std::string &configured_language,
 	int argc, char *argv[])
 {
 #if USE_GETTEXT
+#ifdef __ANDROID__
+	// Android has no usable C locale: resolve the system language explicitly
+	// so that "use system language" works like a chosen language.
+	if (configured_language.empty()) {
+		std::string sys_lang = porting::getLanguageAndroid();
+		if (!sys_lang.empty()) {
+			init_gettext(path, sys_lang, argc, argv);
+			return;
+		}
+	}
+#endif
 	// First, try to set user override environment
 	if (!configured_language.empty()) {
 		// Set LANGUAGE which overrides all others, see
