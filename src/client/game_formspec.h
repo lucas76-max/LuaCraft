@@ -13,6 +13,7 @@ class Client;
 class RenderingEngine;
 class InputHandler;
 class GUIFormSpecMenu;
+class GUILuaCraftPauseMenu;
 
 /*
 This object intend to contain the core fromspec functionality.
@@ -61,6 +62,7 @@ private:
 	/// FIXME: Layering is already managed by `GUIModalMenu` (`g_menumgr`), hence this
 	/// variable should be removed in long-term.
 	GUIFormSpecMenu *m_formspec = nullptr;
+	GUILuaCraftPauseMenu *m_pause_menu = nullptr;
 
 	bool handleEmptyFormspec(const std::string &formspec, const std::string &formname);
 

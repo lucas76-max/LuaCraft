@@ -10,4 +10,6 @@ local builtin_shared = {}
 assert(loadfile(commonpath .. "register.lua"))(builtin_shared)
 assert(loadfile(commonpath .. "menu.lua"))(builtin_shared)
 assert(loadfile(pausepath .. "register.lua"))(builtin_shared)
+-- LuaCraft style for the in-game pause menu and the in-game settings.
+dofile(scriptpath .. "mainmenu" .. DIR_DELIM .. "luantiplus_theme.lua")
 dofile(commonpath .. "settings" .. DIR_DELIM .. "init.lua")

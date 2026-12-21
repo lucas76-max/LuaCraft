@@ -241,8 +241,11 @@ local function get_formspec(dlgdata)
 
 		-- Top-right: Search
 		"container[", W - search_box_width - 0.8*2, ",0]",
-		"field[0,0;", search_box_width, ",0.8;search_string;;", core.formspec_escape(search_string), "]",
+		lp and lp.search_field(0, 0, search_box_width, 0.8, "search_string", search_string) or
+			("field[0,0;" .. search_box_width .. ",0.8;search_string;;" ..
+			core.formspec_escape(search_string) .. "]"),
 		"field_enter_after_edit[search_string;true]",
+		lp and lp.icon_button_style("search,clear", 2) or "",
 		"image_button[", search_box_width, ",0;0.8,0.8;",
 			core.formspec_escape(defaulttexturedir .. "search.png"), ";search;]",
 		"image_button[", search_box_width + 0.8, ",0;0.8,0.8;",
@@ -256,6 +259,7 @@ local function get_formspec(dlgdata)
 
 		-- Bottom-center: Page nav buttons
 		"container[", (W - 1*4 - 2) / 2, ",0]",
+		lp and lp.icon_button_style("pstart,pback,pnext,pend", 2) or "",
 		"image_button[0,0;1,0.8;", core.formspec_escape(defaulttexturedir), "start_icon.png;pstart;]",
 		"image_button[1,0;1,0.8;", core.formspec_escape(defaulttexturedir), "prev_icon.png;pback;]",
 		lp and lp.btn_style("pagenum", "ghost", ";font_size=*0.9") or "style[pagenum;border=false]",
@@ -266,8 +270,9 @@ local function get_formspec(dlgdata)
 
 		-- Bottom-right: updating
 		"container[", W - 3, ",0]",
-		lp and ("style[status,downloading,queued;border=false;bgimg=" ..
-			lp.tex("lp_blank.png") .. "]") or
+		lp and (lp.btn_style("status", "ghost") .. lp.btn_style("downloading", "ghost") ..
+			lp.btn_style("queued", "ghost") ..
+			"style[status,downloading,queued;font_size=*0.85]") or
 			"style[status,downloading,queued;border=false]",
 	}
 
@@ -306,9 +311,14 @@ local function get_formspec(dlgdata)
 	formspec[#formspec + 1] = "container_end[]" -- bottom strip end
 
 	if #contentdb.packages == 0 then
-		formspec[#formspec + 1] = "label[4,4.75;"
-		formspec[#formspec + 1] = fgettext("No results")
-		formspec[#formspec + 1] = "]"
+		if lp then
+			formspec[#formspec + 1] = lp.label(0, 4.75, fgettext("No results"),
+				{ w = W, h = 0.7, align = "center", size = "*1.1", color = lp.C.muted })
+		else
+			formspec[#formspec + 1] = "label[4,4.75;"
+			formspec[#formspec + 1] = fgettext("No results")
+			formspec[#formspec + 1] = "]"
+		end
 	end
 
 	-- download/queued tooltips always have the same message
@@ -330,6 +340,10 @@ local function get_formspec(dlgdata)
 	local text_w = cell_w - img_w - 0.25 - 0.025
 	local text_h = cell_h - 0.25 - 0.025
 
+	if lp then
+		formspec[#formspec + 1] = "style_type[label;font_size=*0.9;textcolor=" ..
+			lp.C.text .. ";halign=left;valign=top]"
+	end
 	local start_idx = (cur_page - 1) * num_per_page + 1
 	for i=start_idx, math.min(#contentdb.packages, start_idx+num_per_page-1) do
 		local package = contentdb.packages[i]

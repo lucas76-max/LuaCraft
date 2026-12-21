@@ -34,6 +34,9 @@
 	#include "client/sound/sound_openal.h"
 #endif
 
+#include <json/json.h>
+
+#include <sstream>
 #include <algorithm>
 #include <csignal>
 
@@ -343,6 +346,7 @@ void GUIEngine::run()
 		auto *lpmenu = new GUILuantiPlusMenu(m_rendering_engine->get_gui_env(),
 				m_parent, -1, m_menumanager, [this]() {
 					m_lpmenu = nullptr;
+					m_lp_dialog_open = false;
 					// Give the hand back to the classic Lua menu.
 					if (m_menu) {
 						m_menu->setVisible(true);
@@ -417,6 +421,57 @@ void GUIEngine::run()
 		}
 
 		m_script->step();
+
+		// LuaCraft: keep the native menu alive under classic Lua dialogs
+		// (settings, ContentDB, package page, error box). While a dialog is
+		// open the native menu is hidden and the classic formspec is shown;
+		// when the dialog closes the native menu comes back.
+		if (m_lpmenu && m_script) {
+			const u64 now_ms = porting::getTimeMs();
+			if (now_ms >= m_lp_ui_poll_ms) {
+				m_lp_ui_poll_ms = now_ms + 80;
+				std::string state = luacraftCall("ui_state", "{}");
+				bool dialog_open = false;
+				Json::Value root;
+				if (!state.empty()) {
+					Json::CharReaderBuilder builder;
+					builder["collectComments"] = false;
+					std::istringstream iss(state);
+					std::string errs;
+					if (Json::parseFromStream(builder, iss, &root, &errs) &&
+							root.isObject()) {
+						dialog_open = !root["dialog"].asString().empty() ||
+								root["overridden"].asBool();
+					}
+				}
+				if (dialog_open != m_lp_dialog_open) {
+					m_lp_dialog_open = dialog_open;
+					auto *env = m_rendering_engine->get_gui_env();
+					if (dialog_open) {
+						m_lpmenu->setVisible(false);
+						if (m_menu) {
+							m_menu->setVisible(true);
+							if (env) {
+								env->setFocus(m_menu.get());
+								if (auto *r = env->getRootGUIElement())
+									r->bringToFront(m_menu.get());
+							}
+						}
+					} else {
+						if (m_menu)
+							m_menu->setVisible(false);
+						m_lpmenu->setVisible(true);
+						if (env) {
+							env->setFocus(m_lpmenu);
+							if (auto *r = env->getRootGUIElement())
+								r->bringToFront(m_lpmenu);
+						}
+						if (auto *lp = dynamic_cast<GUILuantiPlusMenu *>(m_lpmenu))
+							lp->onDialogClosed();
+					}
+				}
+			}
+		}
 
 		sound_volume_control(m_sound_manager.get(), device->isWindowActive());
 		m_sound_manager->step(dtime);

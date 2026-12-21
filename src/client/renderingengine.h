@@ -179,6 +179,7 @@ private:
 	float m_load_screen_time = 0.0f;
 	float m_load_shown_percent = 0.0f;
 	int m_load_bg_index = -1;
+	int m_load_bg_actual = -1;
 	u64 m_load_session_last_ms = 0;
 	u64 m_load_session_start_ms = 0;
 	u64 m_load_bg_last_switch_ms = 0;

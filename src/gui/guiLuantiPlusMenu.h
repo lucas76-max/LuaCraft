@@ -30,6 +30,9 @@ public:
 
 	void regenerateGui(v2u32 screensize) override;
 	void drawMenu() override;
+	/// Called by GUIEngine when a classic Lua dialog shown above the menu
+	/// (settings, ContentDB...) has closed: refresh data and re-hook Lua state.
+	void onDialogClosed();
 	bool OnEvent(const SEvent &event) override;
 #ifdef __ANDROID__
 	void getAndroidUIInput() override;
@@ -115,13 +118,19 @@ private:
 	u64 m_start_ms = 0;
 	u64 m_fade_start_ms = 0;
 	u64 m_next_poll_ms = 0;
+	u64 m_content_anim_ms = 0;
+	u64 m_title_anim_ms = 0;
+	f32 m_title_anim_from_y = 0.0f;
+	int m_prev_section = 0;
 
-	u32 m_bg_index = 0;
+	int m_bg_index = 0;
+	int m_bg_actual_index = -1;
 	bool m_bg_first = true;
 	bool m_bg_change_pending = false;
 	u64 m_bg_last_switch_ms = 0;
-	std::string m_bg_name;
+	u64 m_bg_anim_ms = 0;
 	video::ITexture *m_bg_tex = nullptr;
+	video::ITexture *m_bg_prev_tex = nullptr;
 	video::ITexture *m_logo_tex = nullptr;
 	video::ITexture *m_card_tex = nullptr;
 	video::ITexture *m_card_dark = nullptr;

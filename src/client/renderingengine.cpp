@@ -21,6 +21,7 @@
 #include "porting.h"
 #include "clientmap.h"
 #include "renderingengine.h"
+#include "gui/lpShots.h"
 #include "render/core.h"
 #include "render/factory.h"
 #include "filesys.h"
@@ -300,27 +301,8 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 	(void)guienv;
 	(void)tsrc;
 
-	static const char *const bg_files[] = {
-		"lp_shot_1.jpg", "lp_shot_2.jpg", "lp_shot_3.jpg",
-		"lp_shot_4.jpg", "lp_shot_5.jpg", "lp_shot_6.jpg",
-		"lp_shot_7.jpg", "lp_shot_8.jpg", "lp_shot_9.jpg",
-		"lp_shot_10.jpg", "lp_shot_11.jpg", "lp_shot_12.jpg",
-	};
-	static const wchar_t *const bg_credits[] = {
-		L"Perttu Ahola / Minetest developers - CC BY-SA 3.0 - Wikimedia Commons",
-		L"SoylentCow - CC BY-SA 4.0 - Wikimedia Commons",
-		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-		L"Dokimi, Mantar et al. - CC BY-SA 3.0 - Wikimedia Commons",
-		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-		L"AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-		L"Perttu Ahola, Vanessa Ezekowitz et al. - CC BY-SA 3.0 - Wikimedia Commons",
-		L"Kotolegokot - CC BY-SA 3.0 - Wikimedia Commons",
-		L"cisoun - CC BY-SA 4.0 - Wikimedia Commons",
-		L"Nodecore mod: Aaron Suen; screenshot: PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
-		L"Minetest Team; screenshot: PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
-	};
-	const u32 bg_count = sizeof(bg_files) / sizeof(bg_files[0]);
+	LPShots &shots = LPShots::get();
+	const int bg_count = std::max(1, shots.count());
 
 	auto *driver = get_video_driver();
 	v2u32 screensize = getWindowSize();
@@ -336,7 +318,14 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 		m_load_shown_percent = 0.0f;
 		u32 seed = (u32)(now_ms ^ (now_ms >> 17) ^ ((u64)(uintptr_t)this));
 		seed = seed * 2654435761u + 1u;
-		m_load_bg_index = (int)((seed >> 8) % bg_count);
+		int first_idx = -1;
+		const std::string setting = g_settings->get("lp_bg_index");
+		if (!setting.empty())
+			first_idx = (int)std::strtol(setting.c_str(), nullptr, 10);
+		if (first_idx < 0 || first_idx >= bg_count)
+			first_idx = (int)((seed >> 8) % (u32)bg_count);
+		m_load_bg_index = first_idx;
+		m_load_bg_actual = -1;
 		m_load_bg_name.clear();
 		m_load_bg_texture = nullptr;
 		m_load_bg_last_switch_ms = now_ms;
@@ -353,23 +342,17 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 		if (idx == m_load_bg_index)
 			idx = (idx + 1) % (int)bg_count;
 		m_load_bg_index = idx;
-		m_load_bg_name.clear();
-		m_load_bg_texture = nullptr;
 		m_load_bg_last_switch_ms = now_ms;
 	}
-	const u32 bg_index = (m_load_bg_index >= 0 && (u32)m_load_bg_index < bg_count) ?
-			(u32)m_load_bg_index : 0;
-
-	// Load (and cache) the background image for this index.
-	if (m_load_bg_name != bg_files[bg_index]) {
-		m_load_bg_name = bg_files[bg_index];
-		m_load_bg_texture = nullptr;
-		std::string path = porting::path_share + DIR_DELIM + "textures" +
-				DIR_DELIM + "base" + DIR_DELIM + "pack" + DIR_DELIM +
-				m_load_bg_name;
-		m_load_bg_texture = driver->getTexture(path.c_str());
-		if (!m_load_bg_texture)
-			warningstream << "Loading screen: could not load " << path << std::endl;
+	// Local bundled image, or remote image downloaded on demand (a bundled
+	// fallback is shown while the download runs).
+	int actual_idx = m_load_bg_index;
+	video::ITexture *bg_tex = shots.getTexture(driver, m_load_bg_index,
+			&actual_idx);
+	if (actual_idx != m_load_bg_actual || bg_tex != m_load_bg_texture) {
+		m_load_bg_actual = actual_idx;
+		m_load_bg_texture = bg_tex;
+		m_load_bg_name = std::to_string(actual_idx);
 	}
 
 	// Zoom loop driven by real time (24 s period: slow zoom in, then out).
@@ -558,7 +541,7 @@ void RenderingEngine::draw_load_screen(const std::wstring &text,
 
 	// Bottom-left: image credit (or bottom_text when given).
 	const std::wstring credit = bottom_text.empty() ?
-			std::wstring(bg_credits[bg_index]) : bottom_text;
+			utf8_to_wide(shots.creditLine(m_load_bg_actual)) : bottom_text;
 	if (credit_font) {
 		const core::dimension2d<u32> dim =
 				credit_font->getDimension(credit.c_str());

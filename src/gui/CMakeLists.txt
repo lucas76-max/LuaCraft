@@ -16,6 +16,8 @@ set(gui_SRCS
 	${CMAKE_CURRENT_SOURCE_DIR}/guiFormSpecMenu.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/guiInventoryList.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/guiLuantiPlusMenu.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/guiLuaCraftPause.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/lpShots.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/guiItemImage.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/guiOpenURL.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/guiPasswordChange.cpp

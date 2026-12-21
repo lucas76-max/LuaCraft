@@ -532,7 +532,8 @@ local function get_formspec(dialogdata)
 
 	formspec_show_hack = not formspec_show_hack
 
-	local lp = (INIT == "mainmenu") and rawget(_G, "lp_theme") or nil
+	local lp = (INIT == "mainmenu" or INIT == "pause_menu") and
+		rawget(_G, "lp_theme") or nil
 	local fs = {
 		"formspec_version[6]",
 		"size[", tostring(tabsize.width), ",", tostring(tabsize.height + extra_h), "]",
@@ -550,24 +551,29 @@ local function get_formspec(dialogdata)
 				-- TRANSLATORS: Button text to go back
 				fgettext("Back")),
 
-		("box[%f,%f;%f,0.8;#0000008C]"):format(
+		lp and lp.bg(back_w + 0.2, tabsize.height + 0.2, checkbox_w, 0.8, "dark") or
+			("box[%f,%f;%f,0.8;#0000008C]"):format(
 			back_w + 0.2, tabsize.height + 0.2, checkbox_w),
 		("checkbox[%f,%f;show_technical_names;%s;%s]"):format(
 			back_w + 2*0.2, tabsize.height + 0.6,
 			-- TRANSLATORS: Checkbox that toggles displaying the technical setting names
 			fgettext("Show technical names"), tostring(show_technical_names)),
 
-		("box[%f,%f;%f,0.8;#0000008C]"):format(
+		lp and lp.bg(back_w + 2*0.2 + checkbox_w, tabsize.height + 0.2, checkbox_w, 0.8, "dark") or
+			("box[%f,%f;%f,0.8;#0000008C]"):format(
 			back_w + 2*0.2 + checkbox_w, tabsize.height + 0.2, checkbox_w),
 		("checkbox[%f,%f;show_advanced;%s;%s]"):format(
 			back_w + 3*0.2 + checkbox_w, tabsize.height + 0.6,
 			fgettext("Show advanced settings"), tostring(show_advanced)),
 
-		"field[0.25,0.25;", tostring(search_width), ",0.75;search_query;;",
-			core.formspec_escape(dialogdata.query or ""), "]",
+		lp and lp.search_field(0.25, 0.25, search_width, 0.75, "search_query",
+			dialogdata.query or "") or
+			("field[0.25,0.25;" .. tostring(search_width) ..
+			",0.75;search_query;;" .. core.formspec_escape(dialogdata.query or "") .. "]"),
 		"field_enter_after_edit[search_query;true]",
 		"field_close_on_enter[search_query;false]", -- for pause menu env
 		"container[", tostring(search_width + 0.25), ", 0.25]",
+			lp and lp.icon_button_style("search,search_clear", 2) or "",
 			"image_button[0,0;0.75,0.75;", core.formspec_escape(defaulttexturedir .. "search.png"), ";search;]",
 			"image_button[0.75,0;0.75,0.75;", core.formspec_escape(defaulttexturedir .. "clear.png"), ";search_clear;]",
 			"tooltip[search;", fgettext("Search"), "]",
@@ -584,8 +590,13 @@ local function get_formspec(dialogdata)
 	local last_section = nil
 	for _, other_page in ipairs(filtered_pages) do
 		if other_page.section ~= last_section then
-			fs[#fs + 1] = ("label[0.1,%f;%s]"):format(
-				y + 0.41, core.colorize("#FFFFFF", fgettext(other_page.section)))
+			if lp then
+				fs[#fs + 1] = lp.micro(0.1, y + 0.08, fgettext(other_page.section),
+					{ size = "*0.72", color = lp.C.muted })
+			else
+				fs[#fs + 1] = ("label[0.1,%f;%s]"):format(
+					y + 0.41, core.colorize("#FFFFFF", fgettext(other_page.section)))
+			end
 			last_section = other_page.section
 			y = y + 0.82
 		end

@@ -27,9 +27,10 @@ dans `libluanti.so`. Le Lua reste utilisé pour le jeu, les mods et les
 formspecs en jeu.
 
 Réglage : `luantiplus_native_menu=true` (valeur par défaut). Le menu natif
-s'affiche par-dessus le menu Lua classique. Le bouton **Settings** et le
-bouton **Open classic menu (temporary)** (écrans Home et About) rendent la
-main au menu classique.
+s'affiche par-dessus le menu Lua classique. Le bouton **Settings** ouvre le
+dialogue de réglages classique par-dessus le menu natif, qui reste en
+arrière-plan et revient à la fermeture. Le bouton **Open classic menu
+(temporary)** (écrans Home et About) rend la main au menu classique complet.
 
 Les cinq écrans sont **fonctionnels** en C++ : **Home**, **Multiplayer**,
 **Solo & Hosting**, **Content & Mods**, **About & Credits**.
@@ -55,21 +56,45 @@ la fonction globale Lua `luacraft_call(func, argjson)` (pont
   Disable**, **Move up / Move down** (packs de textures), **Uninstall**
   (confirmation), **Browse ContentDB** (ouvre le navigateur ContentDB
   classique pour l'installation).
-- **About & Credits** : crédits des captures Wikimedia Commons (deux
-  colonnes).
+- **About & Credits** : crédits des 65 captures Wikimedia Commons (deux
+  colonnes) et mention du téléchargement à la demande.
 - **Réglages et ContentDB** : mêmes cadre et style que le menu natif
   (`lp_theme.dialog_body` : capture de fond en couleur, voile sombre, boutons
-  et champs monochromes, pages de réglages en boutons blancs/gris,
-  catégories ContentDB et cartes de paquets arrondies).
+  et champs monochromes arrondis, pages de réglages en boutons blancs/gris,
+  catégories ContentDB, champ de recherche arrondi, boutons de pagination
+  stylés, cartes de paquets arrondies, onglets et fond de fiche paquet).
+  Les **réglages en jeu** utilisent le même thème (`pause_menu/init.lua`
+  charge `luantiplus_theme.lua`, `dlg_settings.lua` accepte
+  `INIT == "pause_menu"`).
+- **Dialogues par-dessus le menu natif** : quand Settings, ContentDB, une
+  fiche de paquet ou un message d'erreur s'ouvre, le menu natif reste vivant
+  mais caché et le dialogue classique s'affiche ; à la fermeture, le menu
+  natif revient avec ses données actualisées et son animation. Plus de retour
+  à l'ancien menu en sortant de Settings ou de ContentDB.
 - Dialogues encore classiques : renommage, configuration de monde avancée,
   installation de paquets.
+
+#### Animations du menu natif
+
+- Fondu croisé de l'image de fond (420 ms) à chaque changement de section,
+  de nouvelle capture ou au retour d'un dialogue.
+- Barre blanche du titre actif qui glisse (240 ms) et voile local sur la zone
+  de contenu qui s'éclaircit (260 ms), sans plein écran noir.
+- Le menu pause et l'écran de chargement gardent leurs propres animations.
 
 - Style monochrome pour l'interface : noir, blanc, gris (`#050505`, `#FFFFFF`,
   `#9A9A9A`, `#B8B8B8`, `#1E1E1E`), bouton principal blanc `#F2F2F2` à texte
   noir.
-- Fond : **12 captures de jeu en couleur** (Wikimedia Commons), en zoom lent
-  (24 s, échelle 1,12 à 1,24) en boucle, voile léger. L'image change à chaque
-  changement de section et toutes les 20 s, jamais deux fois de suite la même.
+- Fond : **65 captures de jeu en couleur** (Wikimedia Commons) gérées par
+  `LPShots` (`src/gui/lpShots.cpp`, liste dans
+  `textures/base/pack/luantiplus_shots.json`). 12 sont incluses dans l'APK ;
+  53 sont téléchargées dynamiquement (HTTPFetch/curl) seulement quand elles
+  sont affichées, avec cache disque `path_cache/lp_shots` limité à 10 fichiers
+  (suppression des plus anciens). Tant qu'une image distante n'est pas prête,
+  une capture locale sert de repli (pas de trou). Zoom lent (24 s, échelle
+  1,12 à 1,24) en boucle, voile léger. L'image change à chaque changement de
+  section et toutes les 20 s, jamais deux fois de suite la même. Crédit de
+  l'image affichée en pied de menu.
 - Textes agrandis d'environ 15 % par rapport à la version précédente, champs
   texte et lignes de liste compris.
 - Titres des sections poussés à gauche, chacun indépendant, sans grand
@@ -79,40 +104,98 @@ la fonction globale Lua `luacraft_call(func, argjson)` (pont
 - Boutons **Settings** et **Open classic menu (temporary)** en bas à gauche.
 - Échap revient à Home.
 
-#### Crédits des captures de fond
+#### Crédits des captures d'écran
 
-Les douze images `textures/base/pack/lp_shot_1..12.jpg` viennent de Wikimedia
-Commons. Elles gardent leurs couleurs d'origine et sont redimensionnées à
-1600 px de large sans recadrage (licences CC BY-SA 3.0 et 4.0 : les versions
-modifiées restent sous la même licence).
+Le jeu propose 65 captures : 12 sont incluses dans l'APK
+(`textures/base/pack/lp_shot_1..12.jpg`, redimensionnées à 1600 px de large
+sans recadrage) et 53 sont des liens Wikimedia Commons (miniatures 1280 px)
+téléchargés uniquement quand l'image est affichée. Le cache est limité à
+10 fichiers (les plus anciens sont supprimés) ; aucune image distante n'est
+téléchargée au démarrage. Les images gardent leurs couleurs d'origine et
+restent sous leur licence (CC BY-SA 3.0, CC BY-SA 4.0, CC BY 3.0 ou GPLv3).
 
-| Fichier | Œuvre | Auteur | Licence | Source |
+| Capture | Œuvre | Auteur | Licence | Source |
 | --- | --- | --- | --- | --- |
-| `lp_shot_1.jpg` | Minetest Game 5.1.0 | Perttu Ahola, Minetest developers | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_Game_Version_5.1.0.jpg> |
-| `lp_shot_2.jpg` | Minetest 5.3.0, textures par défaut | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest-5.3.0-texture-default.jpg> |
-| `lp_shot_3.jpg` | Minetest 5.2.0, capture 1 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot1.png> |
-| `lp_shot_4.jpg` | Minetest 5.2.0, capture 4 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot4.png> |
-| `lp_shot_5.jpg` | Minetest 0.5.5, jeu Exile | Dokimi, Mantar et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest0.5.5%E2%80%93Game-Exile,A_shelter.jpeg> |
-| `lp_shot_6.jpg` | Minetest 5.2.0, capture 2 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot2.png> |
-| `lp_shot_7.jpg` | Minetest 5.2.0, capture 3 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot3.png> |
-| `lp_shot_8.jpg` | Minetest screenshot | Perttu "celeron55" Ahola, Vanessa Ezekowitz et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot.png> |
+| `lp_shot_1.jpg` | Minetest Game 5.1.0 | Perttu Ahola; Minetest developers | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_Game_Version_5.1.0.jpg> |
+| `lp_shot_2.jpg` | Minetest 5.3.0 with default textures | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest-5.3.0-texture-default.jpg> |
+| `lp_shot_3.jpg` | Minetest 5.2.0, screenshot 1 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot1.png> |
+| `lp_shot_4.jpg` | Minetest 5.2.0, screenshot 4 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot4.png> |
+| `lp_shot_5.jpg` | Minetest 0.5.5, Exile game | Dokimi, Mantar et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest0.5.5%E2%80%93Game-Exile,A_shelter.jpeg> |
+| `lp_shot_6.jpg` | Minetest 5.2.0, screenshot 2 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot2.png> |
+| `lp_shot_7.jpg` | Minetest 5.2.0, screenshot 3 | AirSThib | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_-_Screenshot3.png> |
+| `lp_shot_8.jpg` | Minetest screenshot | Perttu Ahola, Vanessa Ezekowitz et al. | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot.png> |
 | `lp_shot_9.jpg` | Minetest screenshot 2 | Kotolegokot | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot_2.png> |
 | `lp_shot_10.jpg` | Minetest screenshot Sans titre2 | cisoun | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Minetest_screenshot_Sans_titre2.jpg> |
-| `lp_shot_11.jpg` | Nodecore (Minetest), capture | Aaron Suen (mod Nodecore), capture PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Nodecore_(Minetest)_Screenshot_20230121_125928.png> |
-| `lp_shot_12.jpg` | Development test Minetest 5.6.1 | Minetest Team, capture PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Development_test_Minetest_5.6.1_Screenshot_20230103_181657.png> |
+| `lp_shot_11.jpg` | Nodecore (Minetest), screenshot | Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Nodecore_(Minetest)_Screenshot_20230121_125928.png> |
+| `lp_shot_12.jpg` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Development_test_Minetest_5.6.1_Screenshot_20230103_181657.png> |
+| `remote 13` | Minetest 5.3.0, animals | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AMinetest-5.3.0-animals.jpg> |
+| `remote 14` | Minetest 5.3.0, caverealms mod | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AMinetest-5.3.0-caverealms-mod.jpg> |
+| `remote 15` | Minetest 5.3.0, dry green jungle biomes | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AMinetest-5.3.0-dry-green-jungle-biomes.jpg> |
+| `remote 16` | Minetest 5.3.0, home decor mod | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AMinetest-5.3.0-home-decor-mod.jpg> |
+| `remote 17` | Minetest 5.3.0, snow ice biomes | SoylentCow | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AMinetest-5.3.0-snow-ice-biomes.jpg> |
+| `remote 18` | Luanti 5.12, VoxeLibre | Antimundo | GPLv3 | <https://commons.wikimedia.org/wiki/File%3ALuanti-5.12-voxelibre-valley.png> |
+| `remote 19` | Luanti 5.12, VoxeLibre | Antimundo | GPLv3 | <https://commons.wikimedia.org/wiki/File%3ALuanti-5.12-voxelibre-world.png> |
+| `remote 20` | Luanti 5.15, Mineclonia multiplayer | Antimundo | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3ALuanti-5.15-mineclonia-multiplayer.jpg> |
+| `remote 21` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_132732.png> |
+| `remote 22` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_132756.png> |
+| `remote 23` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_132858.png> |
+| `remote 24` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_135020.png> |
+| `remote 25` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_135130.png> |
+| `remote 26` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_135205.png> |
+| `remote 27` | QiskitBlocks mod (Minetest) | QiskitBlocks mod: JavaFXpert / James Weaver; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3AQiskitBlocks_Minetest_5.6.1_screenshot_20230205_135248.png> |
+| `remote 28` | The secret story of spacetravel (Minetest) | Spacetravel mod; screenshot PantheraLeo1359531 | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AThe_secret_story_of_spacetravel_%28Minetest%29_20230118_174254.png> |
+| `remote 29` | The secret story of spacetravel (Minetest) | Spacetravel mod; screenshot PantheraLeo1359531 | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AThe_secret_story_of_spacetravel_%28Minetest%29_20230118_174317.png> |
+| `remote 30` | The secret story of spacetravel (Minetest) | Spacetravel mod; screenshot PantheraLeo1359531 | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AThe_secret_story_of_spacetravel_%28Minetest%29_20230118_174328.png> |
+| `remote 31` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.05.42.11.png> |
+| `remote 32` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.06.16.99.png> |
+| `remote 33` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.07.12.35.png> |
+| `remote 34` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.07.37.10.png> |
+| `remote 35` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.08.45.31.png> |
+| `remote 36` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_2023.01.27_-_18.09.03.75.png> |
+| `remote 37` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_20230127_180524.png> |
+| `remote 38` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_20230127_180624.png> |
+| `remote 39` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_20230127_180820.png> |
+| `remote 40` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_20230127_181157.png> |
+| `remote 41` | Glitch mod (Minetest) | Glitch mod: Wuzzy; screenshot PantheraLeo1359531 | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File%3AGlitch_by_Wuzzy_%28Minetest%29_20230127_181255.png> |
+| `remote 42` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ABl%C3%B6cke_aus_Development_test_Minetest_Screenshot_20230103_194243.png> |
+| `remote 43` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Chest_of_everything_inventory_Minetest_5.6.1_Screenshot_20230103_181809.png> |
+| `remote 44` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Chest_of_everything_inventory_Minetest_5.6.1_Screenshot_20230103_181930.png> |
+| `remote 45` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Chest_of_everything_inventory_Minetest_5.6.1_Screenshot_20230103_181950.png> |
+| `remote 46` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Chest_of_everything_inventory_Minetest_5.6.1_Screenshot_20230103_182013.png> |
+| `remote 47` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Lavablock_Minetest_5.6.1_Screenshot_20230103_182336.png> |
+| `remote 48` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_Weltkarte_Minetest_5.6.1_Screenshot_20230103_182557.png> |
+| `remote 49` | Development test Minetest 5.6.1 | Minetest Team; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ADevelopment_test_flat_world_Minetest_5.6.1_Screenshot_20230103_182922.png> |
+| `remote 50` | NodeCore 026584eb99 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_026584eb99.jpg> |
+| `remote 51` | NodeCore 1eabfa6b98 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_1eabfa6b98.jpg> |
+| `remote 52` | NodeCore 6b28be927c | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_6b28be927c.jpg> |
+| `remote 53` | NodeCore Cb9a5c6097 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_Cb9a5c6097.jpg> |
+| `remote 54` | NodeCore Cc93de8c37 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_Cc93de8c37.jpg> |
+| `remote 55` | NodeCore E73885de98 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodeCore_%28Minetest%29_E73885de98.jpg> |
+| `remote 56` | NodeCore 20230121 12 58 33 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_20230121_12_58_33.png> |
+| `remote 57` | NodeCore 20230121 12 58 38-Greenshot | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_20230121_12_58_38-Greenshot.png> |
+| `remote 58` | NodeCore 20230121 12 58 42-Greenshot | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_20230121_12_58_42-Greenshot.png> |
+| `remote 59` | NodeCore 20230121 12 58 47-Greenshot | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_20230121_12_58_47-Greenshot.png> |
+| `remote 60` | NodeCore Screenshot 20230121 130107 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_Screenshot_20230121_130107.png> |
+| `remote 61` | NodeCore Screenshot 20230121 130317 | NodeCore mod: Aaron Suen; screenshot PantheraLeo1359531 | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File%3ANodecore_%28Minetest%29_Screenshot_20230121_130317.png> |
+| `remote 62` | Letters mod (Minetest) | Mattruffoni | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3AAntroLetters.png> |
+| `remote 63` | Letters mod (Minetest) | Mattruffoni | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3ACuttableMaterials.png> |
+| `remote 64` | Letters mod (Minetest) | Mattruffoni | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3ALetterWritten.png> |
+| `remote 65` | Letters mod (Minetest) | Mattruffoni | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File%3ALibroTitoloautoreMinetest.png> |
 
-Les mêmes crédits sont affichés dans l'interface : écran About & Credits,
-écran de chargement (bas gauche) et pied du menu (titre de l'image).
+Les crédits sont affichés à l'écran : écran About & Credits, écran de
+chargement (bas gauche) et pied du menu (titre, auteur, licence, source de
+l'image affichée).
 
 ### Écran de chargement natif (C++)
 
 `RenderingEngine::draw_load_screen` (`src/client/renderingengine.cpp`) est
 réécrit :
 
-- image de fond en couleur choisie au hasard parmi les 12 `lp_shot_N.jpg`,
-  changée toutes les 6 s pendant le chargement (jamais deux fois de suite la
-  même), zoom lent puis dézoom lent en boucle (24 s), voile léger et dégradés
-  en haut et en bas ;
+- image de fond en couleur choisie parmi les 65 captures `LPShots` (index de
+  départ `lp_bg_index`), changée toutes les 6 s pendant le chargement (jamais
+  deux fois de suite la même), téléchargée à la demande avec repli local et
+  cache 10 fichiers, zoom lent puis dézoom lent en boucle (24 s), voile léger
+  et dégradés en haut et en bas ;
 - logo LuaCraft, nom « LuaCraft » et sous-titre « ANDROID CLIENT » en haut à
   gauche ;
 - étape en cours en bas à droite, par exemple « Media - 56% » ;
@@ -135,11 +218,30 @@ chevauchaient.
 
 ### Menu pause natif (C++)
 
-`GameFormSpec::showPauseMenu()` (`src/client/game_formspec.cpp`) est réécrit
-en formspec 6 monochrome : marque LUANTI+, titre « Game paused », sous-titre
-du mode, boutons **Continue** (blanc), **Change password**, **Settings**,
-**Exit to Menu**, **Exit to OS** à gauche ; cartes **Game info** et **Touch
-controls** à droite ; version en pied de page.
+`GameFormSpec::showPauseMenu()` (`src/client/game_formspec.cpp`) ouvre
+`GUILuaCraftPauseMenu` (`src/gui/guiLuaCraftPause.h/.cpp`), un menu modal
+natif qui met le jeu en pause (`pausesGame() = true`), sans formspec :
+
+- dégradé noir transparent en fond uniquement : alpha ~228 sous les textes à
+  gauche, ~118 sur la partie droite vide (aucune image, aucune carte, aucune
+  info de jeu) ;
+- textes à gauche comme dans le menu : marque **LUACRAFT**, titre « Game
+  paused », mode (Singleplayer / Hosting server / Remote server), puis
+  **Continue** (blanc), **Change Password** (si serveur), **Settings**,
+  **Exit to Menu**, **Exit to OS** ;
+- animation d'arrivée en cascade : voile et en-tête en fondu (200 ms), puis
+  chaque action glisse depuis la gauche avec fondu (décalage 55 ms, 320 ms
+  par action) ;
+- version en pied de page ; Échap ou **Continue** reprend la partie ;
+- **Settings** ouvre les réglages en jeu (thème LuaCraft) par-dessus le menu
+  pause ; **Change Password** ouvre le dialogue de mot de passe par-dessus.
+
+### Double-clic sur Saut = mode vol
+
+`doubletap_jump` est maintenant activé par défaut (`src/defaultsettings.cpp`,
+`builtin/settingtypes.txt`) : double-cliquer (double-taper) sur le bouton
+Saut active ou coupe le mode vol en jeu. Le réglage reste désactivable dans
+les paramètres.
 
 ### Menu classique (Lua, conservé)
 
@@ -200,9 +302,11 @@ Les formules de position et de taille des boutons reprennent
 - Nom affiché : **LuaCraft** (toutes les langues).
 - Identifiant d'application : `org.luantiplus.client`.
 - Icône de lanceur LuaCraft (`android/app/src/main/res/mipmap-*/ic_launcher.png`).
-- Écran de démarrage sombre avec le logo et le nom (`drawable/background.png`,
-  `bg.xml`) et un **spinner blanc qui tourne** sous le logo (plus de barre de
-  chargement horizontale), voir `activity_main.xml` et `styles.xml`.
+- Écran de démarrage : fond noir uni `#050505` (`bg.xml`), logo détouré
+  `drawable-nodpi/splash_logo.png` (recadré depuis `background.png`, sans
+  déformation) affiché en `ImageView` `fitCenter` à 190 dp de large dans un
+  `LinearLayout` centré, puis **spinner blanc** 44 dp en dessous (plus jamais
+  par-dessus le logo), voir `activity_main.xml` et `styles.xml`.
 - Les autorités FileProvider utilisent `${applicationId}`.
 - **Mise à jour** : l'application réextrait ses fichiers Lua, textures et
   traductions après chaque mise à jour de l'APK (comparaison de la date de
@@ -245,13 +349,15 @@ Captures incluses dans le dépôt :
 ## APK et état du projet
 
 Un APK de débogage **arm64-v8a** est disponible :
-`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (35,9 Mo, 35 878 450 octets).
-Il contient le menu natif fonctionnel (pont LuaCraft inclus), le menu pause
-et l'écran de chargement en C++.
+`dist/LuantiPlus-5.18.1-arm64-v8a-debug.apk` (35,9 Mo, 35 909 280 octets).
+Il contient le menu natif fonctionnel (pont LuaCraft inclus), les dialogues
+classiques affichés par-dessus le menu natif, les 65 captures (12 incluses,
+53 téléchargées à la demande), le menu pause natif et l'écran de chargement
+en C++.
 
-- Lien de téléchargement (temporaire) : <https://gofile.io/d/05jkaNWx>
+- Lien de téléchargement (temporaire) : <https://gofile.io/d/WcWEBnwc>
 - Empreinte SHA-256 :
-  `2b0a7eebc70ee9efbeba91c97f3cf5e54b7d6a1be7ad025a88675789c4153dd5`
+  `28b1cdf9a14a8295f9a84d6a20e9771006a5e13ebadc839df159031062b2ab09`
 - Signé avec le certificat de débogage Android (schémas v1 et v2, vérifiés
   avec `apksigner`). Android demandera d'autoriser l'installation depuis une
   source inconnue.
@@ -263,22 +369,21 @@ Vérifications effectuées :
 
 - Compilation Gradle complète (`:app:assembleDebug`, Gradle 9.4.1,
   AGP 9.2.1, NDK 30.0.16248370, CMake 3.31.6) : réussie.
-- `zipalign` 16 Ko OK, signature v1 et v2 OK, `testOnly` absent,
-  `versionCode 5180104` confirmé avec `aapt2`.
-- Contenu de l'APK contrôlé : `lib/arm64-v8a/libc++_shared.so`,
-  `lib/arm64-v8a/libluanti.so` (symboles `GUILuantiPlusMenu` présents),
-  `assets/assets.zip` avec les six `lp_shot_1..6.jpg`, les textures `lp_*`
-  et le menu Lua à jour.
-- Syntaxe Lua vérifiée avec `luac` sur `luacraft_bridge.lua` et `init.lua`.
-- Pont Lua testé avec des mocks (Lua 5.1.5) : `online_list`, `online_favorite`,
-  `local_list`, `local_create`, `local_delete`, `local_play`, `online_join`,
-  `content_list` pour games/mods/txps renvoient le JSON attendu et mettent à
-  jour `gamedata` / `core.start()`.
-- Le menu principal Lua complet (avec le pont) se charge dans le simulateur
-  de menupath (`/tmp/runsim.sh`, formspec de 6738 octets, sans erreur).
-- Maquette `tools/ui-preview/` ouverte dans un navigateur : captures 1440 px
-  des 5 sections du menu natif, du fondu, du menu pause, de l'écran de
-  chargement et du mode jeu, aucune erreur JavaScript ni image cassée.
+- `zipalign` OK, signature v1 et v2 OK (`apksigner verify`), `testOnly`
+  absent, `versionCode 5180104`, paquet `org.luantiplus.client`, label
+  `LuaCraft` confirmés avec `aapt2`.
+- Contenu de l'APK contrôlé : `assets/assets.zip` avec les 12
+  `lp_shot_1..12.jpg`, `luantiplus_shots.json` (65 entrées),
+  `splash_logo.png` (drawable-nodpi), le layout `activity_main.xml` et les
+  Lua à jour (`luacraft_bridge.lua` avec `ui_state` et `open_settings`,
+  `luantiplus_theme.lua`, `dlg_settings.lua`, `dlg_contentdb.lua`,
+  `dlg_package.lua`, `pause_menu/init.lua`, `tab_about.lua`).
+- Syntaxe Lua vérifiée avec `luac` sur tous les fichiers Lua modifiés.
+- Pont Lua testé avec des mocks (Lua 5.1.5) : les actions existantes
+  (`online_list`, `local_list`, `content_list`, `open_classic`...), plus
+  `open_settings` (cache `tv_main`, affiche le dialogue) et `ui_state`
+  (retourne `dialog = "settings_dialog"` puis `""`, `overridden = true` en
+  cas d'erreur).
 
 **Pas encore vérifié :**
 
@@ -290,9 +395,12 @@ Vérifications effectuées :
   (serveurs, mondes, paquets) restent à valider sur téléphone.
 - La maquette HTML montre l'ancienne version statique à 5 sections ; elle
   n'est pas encore mise à jour pour les nouveaux écrans dynamiques.
-- Les correctifs de cette version (12 fonds couleur, rotation, spinner de
-  démarrage, style des réglages et de ContentDB, taille des textes, liste des
-  serveurs, taille des boutons tactiles) n'ont pas été vus sur téléphone.
+- Cette version (dialogues par-dessus le menu natif, animations, réglages
+  in-game et ContentDB redessinés, 65 captures dynamiques, menu pause natif,
+  double-clic Saut = vol, splash Android corrigé) n'a pas été vue sur
+  téléphone : le rendu, la bascule menu natif/dialogue, le téléchargement
+  HTTP des captures, le cache de 10 fichiers, le menu pause en jeu et le
+  splash restent à valider sur appareil.
 
 ## Attribution Garud Client
 
@@ -326,9 +434,13 @@ de release signée, voir `doc/android.md` (section Build).
 | `builtin/mainmenu/luacraft_bridge.lua` | Pont JSON C++ vers les données et actions Lua du menu |
 | `src/gui/CMakeLists.txt` | Compilation de `guiLuantiPlusMenu.cpp` |
 | `src/client/renderingengine.h`, `.cpp` | Écran de chargement natif (zoom, marque, étape, crédit) |
-| `src/client/game_formspec.cpp` | Menu pause monochrome natif |
+| `src/client/game_formspec.cpp` | Ouverture du menu pause natif, réglages en jeu |
+| `android/app/src/main/res/drawable-nodpi/splash_logo.png` | Logo de l'écran de démarrage (sans étirement) |
 | `src/defaultsettings.cpp` | `luantiplus_native_menu=true` |
-| `textures/base/pack/lp_shot_1..6.jpg` | Captures de fond monochromes (Wikimedia Commons) |
+| `src/gui/lpShots.h`, `.cpp` | Gestion des 65 captures : chargement dynamique, cache 10 fichiers, crédits |
+| `textures/base/pack/luantiplus_shots.json` | Liste des 65 captures (12 locales + 53 distantes) et crédits |
+| `src/gui/guiLuaCraftPause.h`, `.cpp` | Menu pause natif (textes à gauche, dégradé, animation) |
+| `textures/base/pack/lp_shot_1..12.jpg` | Captures de fond en couleur incluses dans l'APK (Wikimedia Commons) |
 | `textures/base/pack/lp_title*.png` | Textures de titre du menu |
 | `builtin/mainmenu/luantiplus_theme.lua` | Palette monochrome, styles 9-slice, géométrie du menu |
 | `builtin/mainmenu/game_theme.lua`, `common.lua` | Couleurs monochromes du thème de jeu et des dialogues |

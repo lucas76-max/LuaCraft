@@ -193,7 +193,10 @@ local function get_formspec(data)
 	table.insert_all(formspec, {
 		"container_end[]",
 
-		"box[0,2.55;", W, ",", tab_body_height, ";#ffffff11]",
+		lp and lp.bg(0, 2.55, W, tab_body_height, "dark") or
+			("box[0,2.55;" .. W .. "," .. tab_body_height .. ";#ffffff11]"),
+		lp and ("style_type[tabheader;textcolor=" .. lp.C.text ..
+			";font_size=*1.0]") or "",
 
 		"tabheader[0,2.55;", W, ",0.8;tabs;",
 		table.concat(tab_titles, ","), ";", current_tab, ";true;true]",

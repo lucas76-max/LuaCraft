@@ -19,6 +19,8 @@
 #include "gui/guiPasswordChange.h"
 #include "gui/guiOpenURL.h"
 #include "gui/guiVolumeChange.h"
+#include "gui/guiLuaCraftPause.h"
+#include "settings.h"
 #include "localplayer.h"
 
 #include <iomanip>
@@ -216,6 +218,11 @@ void GameFormSpec::deleteFormspec()
 
 void GameFormSpec::reset()
 {
+	if (m_pause_menu) {
+		GUILuaCraftPauseMenu *pm = m_pause_menu;
+		m_pause_menu = nullptr;
+		pm->quitMenu();
+	}
 	if (m_formspec)
 		m_formspec->quitMenu();
 	deleteFormspec();
@@ -359,27 +366,8 @@ void GameFormSpec::showPlayerInventory(const std::string *fs_override)
 
 void GameFormSpec::showPauseMenu()
 {
-	std::string control_text;
-
-	if (g_touchcontrols) {
-		control_text = strgettext("Controls:\n"
-			"No menu open:\n"
-			"- slide finger: look around\n"
-			"- tap: place/punch/use (default)\n"
-			"- long tap: dig/use (default)\n"
-			"Menu/inventory open:\n"
-			"- double tap (outside):\n"
-			" --> close\n"
-			"- touch stack, touch slot:\n"
-			" --> move stack\n"
-			"- touch&drag, tap 2nd finger\n"
-			" --> place single item to slot\n"
-			);
-		// The card title already says "Touch controls"; drop the first line.
-		auto first_nl = control_text.find('\n');
-		if (first_nl != std::string::npos && first_nl < 40)
-			control_text.erase(0, first_nl + 1);
-	}
+	if (m_pause_menu)
+		return;
 
 	auto simple_singleplayer_mode = m_client->m_simple_singleplayer_mode;
 	const std::string &address = m_client->getAddressName();
@@ -394,136 +382,16 @@ void GameFormSpec::showPauseMenu()
 		mode_text = strgettext("Singleplayer");
 	}
 
-	std::string info;
-	// TRANSLATORS: Game mode (server or singleplayer)
-	info += strgettext("Mode: ") + mode_text + "\n";
-	if (simple_singleplayer_mode || address.empty()) {
-		static const std::string on = strgettext("On");
-		static const std::string off = strgettext("Off");
-		// Note: Status of enable_damage and creative_mode settings is intentionally
-		// NOT shown here because the game might roll its own damage system and/or do
-		// a per-player Creative Mode, in which case writing it here would mislead.
-		bool damage = g_settings->getBool("enable_damage");
-		const std::string &announced = g_settings->getBool("server_announce") ? on : off;
-		if (!simple_singleplayer_mode) {
-			if (damage) {
-				const std::string &pvp = g_settings->getBool("enable_pvp") ? on : off;
-				// TRANSLATORS: PvP = Player versus Player
-				info += strgettext("PvP: ") + pvp + "\n";
-			}
-			info += strgettext("Public: ") + announced + "\n";
-			if (announced == on) {
-				std::string server_name = g_settings->get("server_name");
-				if (!server_name.empty())
-					info += strgettext("Server Name: ") + server_name + "\n";
-			}
-		}
-	}
-	if (!info.empty() && info.back() == '\n')
-		info.pop_back();
-	str_formspec_escape(info);
-
-	std::ostringstream os;
-	os << std::fixed << std::setprecision(2);
-	os << "formspec_version[6]size[14.25,7.275,true]";
-	os << "bgcolor[#050505E6;true]";
-	os << "style_type[button;border=false;bgimg=lp_btn.png;bgimg_middle=10;"
-			"font=bold;textcolor=#EDEDED]";
-	os << "style_type[button:hovered;bgimg=lp_btn_hover.png]";
-	os << "style_type[button:pressed;bgimg=lp_btn_pressed.png]";
-
-	auto label = [&](float x, float y, const std::string &txt, const char *style) {
-		std::string escaped = txt;
-		str_formspec_escape(escaped);
-		os << "style_type[label;" << style << "]";
-		os << "label[" << x << "," << y << ";" << escaped << "]";
-	};
-
-	// Left column: title, mode, actions
-	label(0.62f, 0.55f, "LUACRAFT", "font=bold;font_size=*0.66;textcolor=#9A9A9A");
-	label(0.60f, 0.86f, strgettext("Game paused"),
-			"font=bold;font_size=*2.0;textcolor=#FFFFFF");
-	label(0.62f, 1.56f, mode_text, "font=normal;font_size=*0.84;textcolor=#9A9A9A");
-	os << "box[0.60,2.08;4.20,0.014;#1E1E1E]";
-
-	const float btn_x = 0.60f, btn_w = 4.20f, btn_h = 0.72f, btn_gap = 0.16f;
-	float ypos = 2.36f;
-	auto add_button = [&](const char *name, const std::string &caption,
-			bool primary, bool exit_button) {
-		os << "style[" << name << ";bgimg=" <<
-				(primary ? "lp_btn_primary.png" : "lp_btn_ghost.png") <<
-				";bgimg_hovered=" <<
-				(primary ? "lp_btn_primary_hover.png" : "lp_btn_ghost_hover.png") <<
-				";bgimg_pressed=" <<
-				(primary ? "lp_btn_primary_pressed.png" : "lp_btn_ghost_pressed.png") <<
-				";bgimg_middle=10;font=bold;textcolor=" <<
-				(primary ? "#050505" : "#D6D6D6") << "]";
-		std::string escaped = caption;
-		str_formspec_escape(escaped);
-		os << (exit_button ? "button_exit[" : "button[") <<
-				btn_x << "," << ypos << ";" << btn_w << "," << btn_h << ";" <<
-				name << ";" << escaped << "]";
-		ypos += btn_h + btn_gap;
-	};
-
-	// TRANSLATORS: Pause menu button, try to keep the translation short
-	add_button("btn_continue", strgettext("Continue"), true, true);
-
-	if (!simple_singleplayer_mode) {
-		// TRANSLATORS: Pause menu button, try to keep the translation short
-		add_button("btn_change_password", strgettext("Change Password"), false, false);
-	}
-
-	// TRANSLATORS: Try to keep the translation short
-	add_button("btn_settings", strgettext("Settings"), false, false);
-
-#ifndef __ANDROID__
-#if USE_SOUND
-	// TRANSLATORS: Pause menu button, try to keep the translation short
-	add_button("btn_sound", strgettext("Sound Volume"), false, false);
-#endif
-#endif
-
-	// TRANSLATORS: Pause menu button, try to keep the translation short
-	add_button("btn_exit_menu", strgettext("Exit to Menu"), false, true);
-
-	// TRANSLATORS: Pause menu button, try to keep the translation short (OS = Operating System)
-	add_button("btn_exit_os", strgettext("Exit to OS"), false, true);
-
-	label(0.62f, 6.88f, std::string("LuaCraft 0.1  -  ") + PROJECT_NAME_C " " VERSION_STRING,
-			"font=normal;font_size=*0.62;textcolor=#666666");
-
-	// Right column: info cards
-	os << "background9[5.10,0.55;8.55,2.90;lp_card.png;false;16]";
-	label(5.40f, 0.78f, strgettext("Game info"),
-			"font=bold;font_size=*1.12;textcolor=#FFFFFF");
-	os << "style_type[textarea;border=false;font=normal;font_size=*0.82;"
-			"textcolor=#B8B8B8;valign=top;halign=left]";
-	os << "textarea[5.40,1.24;7.95,2.05;;;" << info << ";]";
-
-	if (!control_text.empty()) {
-		std::string controls = control_text;
-		str_formspec_escape(controls);
-		os << "background9[5.10,3.70;8.55,3.02;lp_card.png;false;16]";
-		label(5.40f, 3.93f, strgettext("Touch controls"),
-				"font=bold;font_size=*1.12;textcolor=#FFFFFF");
-		os << "style_type[textarea;border=false;font=normal;font_size=*0.78;"
-				"textcolor=#B8B8B8;valign=top;halign=left]";
-		os << "textarea[5.40,4.40;7.95,2.15;;;" << controls << ";]";
-	}
-
-	/* Create menu */
-	/* Note: FormspecFormSource and LocalFormspecHandler  *
-	 * are deleted by guiFormSpecMenu                     */
-	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
-	HardcodedPauseFormspecHandler *txt_dst = new HardcodedPauseFormspecHandler();
-
-	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
-			fs_src, txt_dst, m_client->getFormspecPrepend(),
-			m_client->getSoundManager());
-	m_formspec->setFocus("btn_continue");
-	// game will be paused in next step, if in singleplayer (see Game::m_is_paused)
-	m_formspec->doPause = true;
+	// Native pause menu: text actions on the left over a dark gradient,
+	// slide-in arrival animation. Settings and Change Password open their
+	// own dialogs above this menu; the game stays paused.
+	GUILuaCraftPauseMenu *menu = new GUILuaCraftPauseMenu(
+			m_rendering_engine->get_gui_env(), guiroot, -1, &g_menumgr,
+			simple_singleplayer_mode, mode_text, [this]() {
+				m_pause_menu = nullptr;
+			});
+	menu->drop();
+	m_pause_menu = menu;
 }
 
 void GameFormSpec::showDeathFormspecLegacy()

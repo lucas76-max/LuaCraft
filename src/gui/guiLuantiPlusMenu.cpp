@@ -8,6 +8,7 @@
 #include "client/fontengine.h"
 #include "client/guiscalingfilter.h"
 #include "client/renderingengine.h"
+#include "gui/lpShots.h"
 #include "config.h"
 #include "filesys.h"
 #include "gettext.h"
@@ -33,29 +34,6 @@
 #include <vector>
 
 namespace {
-
-const char *const BG_FILES[] = {
-	"lp_shot_1.jpg", "lp_shot_2.jpg", "lp_shot_3.jpg",
-	"lp_shot_4.jpg", "lp_shot_5.jpg", "lp_shot_6.jpg",
-	"lp_shot_7.jpg", "lp_shot_8.jpg", "lp_shot_9.jpg",
-	"lp_shot_10.jpg", "lp_shot_11.jpg", "lp_shot_12.jpg",
-};
-
-// One line per background image: title, author, license, source.
-const char *const BG_CREDIT_LINES[] = {
-	"Minetest Game 5.1.0 - Perttu Ahola; Minetest developers - CC BY-SA 3.0 - Wikimedia Commons",
-	"Minetest 5.3.0 with default textures - SoylentCow - CC BY-SA 4.0 - Wikimedia Commons",
-	"Minetest 5.2.0, screenshot 1 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-	"Minetest 5.2.0, screenshot 4 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-	"Minetest 0.5.5, Exile game - Dokimi, Mantar et al. - CC BY-SA 3.0 - Wikimedia Commons",
-	"Minetest 5.2.0, screenshot 2 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-	"Minetest 5.2.0, screenshot 3 - AirSThib - CC BY-SA 4.0 - Wikimedia Commons",
-	"Minetest screenshot - Perttu Ahola, Vanessa Ezekowitz et al. - CC BY-SA 3.0 - Wikimedia Commons",
-	"Minetest screenshot 2 - Kotolegokot - CC BY-SA 3.0 - Wikimedia Commons",
-	"Minetest screenshot Sans titre2 - cisoun - CC BY-SA 4.0 - Wikimedia Commons",
-	"Nodecore (Minetest) - Aaron Suen; screenshot PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
-	"Development test Minetest 5.6.1 - Minetest Team; screenshot PantheraLeo1359531 - CC BY-SA 3.0 - Wikimedia Commons",
-};
 
 const video::SColor COL_TITLE(255, 255, 255, 255);
 const video::SColor COL_MUTED(255, 154, 154, 154);
@@ -315,7 +293,7 @@ const std::vector<SectionDef> &sections()
 			"Prototype",
 			{
 				"Multiplayer, Solo & Hosting and Content & Mods now work natively.",
-				"Advanced dialogs (ContentDB browser, world settings, settings) open in the classic menu for now.",
+				"Settings and the ContentDB browser open from here; the classic menu stays available.",
 				"The classic Lua menu stays available at any time.",
 			},
 			false,
@@ -363,6 +341,8 @@ GUILuantiPlusMenu::GUILuantiPlusMenu(gui::IGUIEnvironment *env,
 {
 	m_start_ms = porting::getTimeMs();
 	m_fade_start_ms = m_start_ms;
+	m_content_anim_ms = 0;
+	m_title_anim_ms = 0;
 	for (std::string &v : m_field_values)
 		v.clear();
 }
@@ -694,31 +674,51 @@ void GUILuantiPlusMenu::loadAssets(video::IVideoDriver *driver)
 void GUILuantiPlusMenu::refreshBackground(video::IVideoDriver *driver)
 {
 	const u64 now = porting::getTimeMs();
-	const u32 count = (u32)(sizeof(BG_FILES) / sizeof(BG_FILES[0]));
+	LPShots &shots = LPShots::get();
+	const int count = shots.count();
+	if (count <= 0) {
+		m_bg_tex = nullptr;
+		return;
+	}
 	if (m_bg_first) {
 		m_bg_first = false;
-		u64 seed = now ^ (u64)(uintptr_t)this;
-		seed = seed * 2654435761ull + 1ull;
-		m_bg_index = (u32)((seed >> 9) % count);
+		int idx = -1;
+		const std::string setting = g_settings->get("lp_bg_index");
+		if (!setting.empty())
+			idx = (int)std::strtol(setting.c_str(), nullptr, 10);
+		if (idx < 0 || idx >= count) {
+			u64 seed = now ^ (u64)(uintptr_t)this;
+			seed = seed * 2654435761ull + 1ull;
+			idx = (int)((seed >> 9) % (u64)count);
+		}
+		m_bg_index = idx;
 		m_bg_last_switch_ms = now;
-		m_bg_tex = nullptr;
 	}
 	if (m_bg_change_pending || now - m_bg_last_switch_ms > 20000) {
-		u32 idx = m_bg_index;
+		int idx = m_bg_index;
 		if (count > 1) {
 			u64 seed = now ^ (now >> 7) ^ ((u64)(uintptr_t)this << 3);
 			seed = seed * 6364136223846793005ull + 1442695040888963407ull;
-			idx = (m_bg_index + 1 + (u32)((seed >> 33) % (count - 1))) % count;
+			idx = (m_bg_index + 1 + (int)((seed >> 33) % (u64)(count - 1))) % count;
 		}
 		m_bg_index = idx;
 		m_bg_change_pending = false;
 		m_bg_last_switch_ms = now;
-		m_bg_tex = nullptr;
-		m_bg_name.clear();
 	}
-	if (!m_bg_tex || m_bg_name != BG_FILES[m_bg_index]) {
-		m_bg_name = BG_FILES[m_bg_index];
-		m_bg_tex = packTexture(driver, m_bg_name.c_str());
+	int actual = m_bg_index;
+	video::ITexture *tex = shots.getTexture(driver, m_bg_index, &actual);
+	if (!tex)
+		return;
+	if (actual != m_bg_actual_index || tex != m_bg_tex) {
+		if (m_bg_tex && m_bg_actual_index >= 0 && actual != m_bg_actual_index) {
+			// Keep the previous image for a short crossfade.
+			m_bg_prev_tex = m_bg_tex;
+			m_bg_anim_ms = now;
+		} else if (actual != m_bg_actual_index) {
+			m_bg_prev_tex = nullptr;
+		}
+		m_bg_actual_index = actual;
+		m_bg_tex = tex;
 	}
 }
 
@@ -941,7 +941,14 @@ void GUILuantiPlusMenu::switchSection(int section)
 	m_edit_field = Field::None;
 	m_confirm = Confirm::None;
 	m_new_world = false;
+	m_prev_section = m_section;
 	m_section = section;
+	const u64 now = porting::getTimeMs();
+	m_content_anim_ms = now;
+	m_title_anim_ms = now;
+	m_title_anim_from_y = (m_prev_section >= 0 &&
+			m_prev_section < (int)m_layout.titles.size()) ?
+			(f32)m_layout.titles[m_prev_section].UpperLeftCorner.Y : 0.0f;
 	m_bg_change_pending = true;
 	m_scroll_px = 0.0f;
 	m_notice.clear();
@@ -957,6 +964,17 @@ void GUILuantiPlusMenu::closeNativeMenu()
 	if (m_on_close)
 		m_on_close();
 	quitMenu();
+}
+
+void GUILuantiPlusMenu::onDialogClosed()
+{
+	// A classic Lua dialog (settings, ContentDB, package page) was closed:
+	// refresh the data that may have changed and animate the content back in.
+	refreshData(false);
+	computeLayout(m_layout.screensize);
+	clampScroll(m_layout.screensize);
+	m_bg_change_pending = true;
+	m_content_anim_ms = porting::getTimeMs();
 }
 
 void GUILuantiPlusMenu::setFieldValue(Field field, const std::string &value, bool commit)
@@ -1155,6 +1173,11 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		closeNativeMenu();
 		return;
 	}
+	if (id == "settings") {
+		// Keep the native menu behind the classic settings dialog.
+		callLua("open_settings", "{}");
+		return;
+	}
 
 	// Multiplayer
 	if (id == "join") {
@@ -1298,11 +1321,11 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		computeLayout(m_layout.screensize);
 		return;
 	} else if (id == "contentdb") {
+		// Keep the native menu behind the ContentDB dialog.
 		Json::Value arg;
 		arg["tab"] = "content";
 		arg["dialog"] = "btn_contentdb";
 		callLua("open_classic", toJson(arg));
-		closeNativeMenu();
 		return;
 	}
 }
@@ -1390,7 +1413,7 @@ bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 				return true;
 			}
 			if (m_layout.settings.isPointInside(pos)) {
-				closeNativeMenu();
+				callLua("open_settings", "{}");
 				return true;
 			}
 			const auto &defs = sections();
@@ -1484,22 +1507,37 @@ bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 
 void GUILuantiPlusMenu::drawBackground(video::IVideoDriver *driver, u64 now)
 {
-	(void)now;
 	const v2u32 size = m_layout.screensize;
 	const s32 W = (s32)size.X, H = (s32)size.Y;
 	refreshBackground(driver);
-	if (m_bg_tex) {
-		const core::dimension2d<u32> dim = m_bg_tex->getOriginalSize();
-		if (dim.Width > 0 && dim.Height > 0) {
-			const f32 scale = std::max((f32)W / (f32)dim.Width,
-					(f32)H / (f32)dim.Height);
-			const f32 sw = (f32)W / scale, sh = (f32)H / scale;
-			const f32 sx0 = ((f32)dim.Width - sw) * 0.5f;
-			const f32 sy0 = ((f32)dim.Height - sh) * 0.5f;
-			core::rect<s32> src((s32)sx0, (s32)sy0,
-					(s32)(sx0 + sw), (s32)(sy0 + sh));
-			draw2DImageFilterScaled(driver, m_bg_tex,
-					core::rect<s32>(0, 0, W, H), src, nullptr, nullptr, true);
+	auto drawCover = [&](video::ITexture *tex, int alpha) {
+		if (!tex)
+			return;
+		const core::dimension2d<u32> dim = tex->getOriginalSize();
+		if (dim.Width <= 0 || dim.Height <= 0)
+			return;
+		const f32 scale = std::max((f32)W / (f32)dim.Width,
+				(f32)H / (f32)dim.Height);
+		const f32 sw = (f32)W / scale, sh = (f32)H / scale;
+		const f32 sx0 = ((f32)dim.Width - sw) * 0.5f;
+		const f32 sy0 = ((f32)dim.Height - sh) * 0.5f;
+		core::rect<s32> src((s32)sx0, (s32)sy0,
+				(s32)(sx0 + sw), (s32)(sy0 + sh));
+		video::SColor color(alpha, 255, 255, 255);
+		draw2DImageFilterScaled(driver, tex,
+				core::rect<s32>(0, 0, W, H), src, nullptr,
+				alpha < 255 ? &color : nullptr, alpha < 255);
+	};
+	drawCover(m_bg_tex, 255);
+	if (m_bg_prev_tex && m_bg_prev_tex != m_bg_tex) {
+		const u64 dur = 420;
+		const u64 elapsed = (now >= m_bg_anim_ms) ? (now - m_bg_anim_ms) : 0;
+		if (elapsed < dur) {
+			const f32 t = (f32)elapsed / (f32)dur;
+			const int a = (int)std::round(255.0f * (1.0f - t));
+			drawCover(m_bg_prev_tex, std::clamp(a, 0, 255));
+		} else {
+			m_bg_prev_tex = nullptr;
 		}
 	}
 	// Dark veil so white text stays readable on every screenshot.
@@ -1563,9 +1601,21 @@ void GUILuantiPlusMenu::drawChrome(video::IVideoDriver *driver, u64 now)
 		const core::rect<s32> &r = L.titles[i];
 		if (active) {
 			const s32 bar_w = std::max<s32>(3, (s32)(0.055f * u));
-			const s32 y0 = r.UpperLeftCorner.Y + (s32)(0.08f * u);
-			const s32 y1 = r.LowerRightCorner.Y - (s32)(0.10f * u);
-			driver->draw2DRectangle(COL_TITLE,
+			// Slide the white indicator from the previous section title.
+			f32 target_y = (f32)r.UpperLeftCorner.Y;
+			const u64 dur = 240;
+			const u64 elapsed = (now >= m_title_anim_ms) ? (now - m_title_anim_ms) : dur;
+			f32 y = target_y;
+			if (elapsed < dur) {
+				const f32 t = (f32)elapsed / (f32)dur;
+				const f32 e = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+				y = m_title_anim_from_y + (target_y - m_title_anim_from_y) * e;
+			}
+			const s32 y0 = (s32)y + (s32)(0.08f * u);
+			const s32 y1 = (s32)y + r.getHeight() - (s32)(0.10f * u);
+			const f32 fadv = 0.5f - 0.5f * std::cos(3.14159265f *
+					std::min<f32>(1.0f, (f32)elapsed / (f32)dur));
+			driver->draw2DRectangle(video::SColor((u32)(255.0f * fadv), 255, 255, 255),
 					core::rect<s32>(r.UpperLeftCorner.X, y0,
 							r.UpperLeftCorner.X + bar_w, y1));
 		}
@@ -1591,8 +1641,7 @@ void GUILuantiPlusMenu::drawChrome(video::IVideoDriver *driver, u64 now)
 	const s32 fpx = fontPx(u, 0.56f);
 	const s32 fy = (s32)L.screensize.Y - (s32)(0.42f * u);
 	const std::string credit = std::string("Background: ") +
-			BG_CREDIT_LINES[m_bg_index % (sizeof(BG_CREDIT_LINES) /
-					sizeof(BG_CREDIT_LINES[0]))];
+			LPShots::get().creditLine(m_bg_actual_index);
 	core::rect<s32> left_clip((s32)(0.40f * u), fy,
 			(s32)L.screensize.X - (s32)(3.4f * u), fy + (s32)(0.4f * u));
 	drawString(driver, &left_clip, credit, (s32)(0.40f * u), fy, fpx, false,
@@ -2253,7 +2302,9 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 					fontPx(u, 1.02f), true, COL_TITLE);
 			ty += (s32)(0.58f * u);
 			const unsigned int cpx = fontPx(u, 0.58f);
-			const size_t ncred = sizeof(BG_CREDIT_LINES) / sizeof(BG_CREDIT_LINES[0]);
+			LPShots &shotsAbout = LPShots::get();
+			const int totalShots = shotsAbout.count();
+			const size_t ncred = (size_t)std::max(0, shotsAbout.bundledCount());
 			const s32 col_gap = (s32)(0.35f * u);
 			const s32 col_w = (c1.getWidth() - (s32)(0.80f * u) - col_gap) / 2;
 			const size_t half = (ncred + 1) / 2;
@@ -2261,7 +2312,7 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 				s32 y = ty;
 				const s32 x = tx + (s32)col * (col_w + col_gap);
 				for (size_t i = col * half; i < ncred && i < (col + 1) * half; i++) {
-					auto lines = wrapText(BG_CREDIT_LINES[i], cpx, false, col_w);
+					auto lines = wrapText(shotsAbout.creditLine((int)i), cpx, false, col_w);
 					for (const auto &ln : lines) {
 						if (y + (s32)(0.26f * u) > c1.LowerRightCorner.Y -
 								(s32)(0.25f * u))
@@ -2274,7 +2325,8 @@ void GUILuantiPlusMenu::drawContent(video::IVideoDriver *driver, u64 now)
 				}
 			}
 			drawString(driver, nullptr,
-					"All credits and license notes are in the README.",
+					fmtgettext("%d game screenshots: %d bundled, the others are loaded from Wikimedia Commons when shown (cached, 10 files max). All credits are in the README.",
+						totalShots, shotsAbout.bundledCount()),
 					tx, c1.LowerRightCorner.Y - (s32)(0.36f * u), cpx, false,
 					COL_MUTED, false);
 		}
@@ -2323,6 +2375,22 @@ void GUILuantiPlusMenu::drawMenu()
 	drawBackground(driver, now);
 	drawChrome(driver, now);
 	drawContent(driver, now);
+	// Short reveal animation when changing section: the content area brightens
+	// from dark (no full-screen flash).
+	if (m_content_anim_ms > 0 && now >= m_content_anim_ms) {
+		const u64 dur = 260;
+		const u64 elapsed = now - m_content_anim_ms;
+		if (elapsed < dur) {
+			const f32 t = (f32)elapsed / (f32)dur;
+			const int a = (int)(115.0f * (1.0f - t) * (1.0f - t));
+			if (a > 0) {
+				core::rect<s32> r = m_layout.content;
+				r.UpperLeftCorner.X -= (s32)(0.15f * m_layout.u);
+				r.LowerRightCorner.X += (s32)(0.15f * m_layout.u);
+				driver->draw2DRectangle(video::SColor(a, 5, 5, 5), r);
+			}
+		}
+	}
 	drawOverlay(driver, now);
 	drawButtons(driver, now);
 	drawFade(driver, now);

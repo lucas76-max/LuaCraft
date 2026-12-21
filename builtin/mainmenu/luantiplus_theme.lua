@@ -346,6 +346,17 @@ function lp_theme.icon_button(name, x, y, size, texture, tooltip)
 	return out
 end
 
+--- Search/text field with a rounded monochrome background.
+function lp_theme.search_field(x, y, w, h, name, value)
+	local out = "style[" .. name .. ";border=false;bgcolor=#00000000;textcolor=" ..
+		lp_theme.C.title .. ";font_size=*1.0]" ..
+		"background9[" .. lp_theme.rect(x, y, w, h) .. ";" ..
+		lp_theme.tex("lp_field.png") .. ";false;12]" ..
+		"field[" .. lp_theme.rect(x + 0.16, y + 0.08, w - 0.32, h - 0.16) ..
+		";" .. name .. ";;" .. lp_theme.esc(value or "") .. "]"
+	return out
+end
+
 --- Type style for all buttons, matching lp_theme.btn_style presets.
 function lp_theme.button_type_style(kind)
 	local presets = {
@@ -383,6 +394,7 @@ function lp_theme.dialog_body(w, h)
 		"style_type[textarea;border=false;bgcolor=" .. C.field ..
 			";textcolor=" .. C.title .. "]",
 		"style_type[checkbox;textcolor=" .. C.text .. ";font_size=*1.0]",
+		"style_type[hypertext;textcolor=" .. C.text .. ";font_size=*0.95]",
 		"style_type[table;font_size=*0.95]",
 		lp_theme.button_type_style("ghost"),
 		"style_type[image_button;border=false]",

@@ -107,15 +107,33 @@ return {
 		table.insert_all(hypertext, {
 			"<heading><b>", fgettext_ne("Background screenshots"), "</b></heading>\n",
 		})
-		for _, bg in ipairs(lp_theme.backgrounds) do
+		-- All 65 screenshots (12 bundled + 53 remote links), from the same
+		-- JSON list as the C++ LPShots manager; fall back to the 12 bundled.
+		local shot_list = lp_theme.backgrounds
+		local f = io.open(defaulttexturedir .. "luantiplus_shots.json", "r")
+		if f then
+			local content = f:read("*a")
+			f:close()
+			local ok, data = pcall(core.parse_json, content)
+			if ok and type(data) == "table" and #data > 0 then
+				shot_list = data
+			end
+		end
+		for _, bg in ipairs(shot_list) do
+			local source = bg.source
+			if not source or source == "" then
+				source = "Wikimedia Commons"
+			end
 			local line = "<b>" .. core.hypertext_escape(bg.title) .. "</b>\n" ..
 				core.hypertext_escape(bg.author) .. " - " ..
 				core.hypertext_escape(bg.license) .. " - " ..
 				"<a href=\"" .. core.hypertext_escape(bg.url) .. "\">" ..
-				core.hypertext_escape(bg.source) .. "</a>\n"
+				core.hypertext_escape(source) .. "</a>\n"
 			table.insert(hypertext, line)
 		end
-		table.insert(hypertext, "<gray>Images modified: grayscale, cropped, resized.\n</gray>\n")
+		table.insert_all(hypertext, {
+			"<gray>", fgettext_ne("12 of the 65 screenshots are bundled in the app; the other 53 are downloaded on demand from Wikimedia Commons and kept in a temporary cache (10 files max). Their credit is shown on screen while the image is displayed."), "\n</gray>\n",
+		})
 
 		table.insert_all(hypertext, {
 			"<heading><b>", fgettext_ne("Core Developers"), "</b></heading>\n",

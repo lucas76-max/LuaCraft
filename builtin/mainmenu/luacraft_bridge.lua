@@ -373,7 +373,36 @@ local function bridge_factory(tv_main)
 		return reply({})
 	end
 
+	local function open_settings()
+		-- Classic settings dialog with the LuaCraft style, opened above the
+		-- native menu.
+		local dlg = create_settings_dlg()
+		dlg:set_parent(tv_main)
+		tv_main:hide()
+		dlg:show()
+		ui.update()
+		return reply({})
+	end
+
+	local function ui_state()
+		-- Tells the C++ side whether a classic Lua dialog is shown above the
+		-- native main menu (settings, ContentDB, package page, error box...).
+		local dialog = ""
+		for _, v in pairs(ui.childlist or {}) do
+			if v.type == "toplevel" and not v.hidden and v.name ~= "maintab" then
+				dialog = v.name
+				break
+			end
+		end
+		return reply({
+			dialog = dialog,
+			overridden = (ui.overridden and true) or false,
+		})
+	end
+
 	local handlers = {
+		open_settings = open_settings,
+		ui_state = ui_state,
 		online_list = function() return online_list() end,
 		online_refresh = function() serverlistmgr.sync(); return reply({}) end,
 		online_select = function(arg)

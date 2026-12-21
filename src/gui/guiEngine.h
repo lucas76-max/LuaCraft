@@ -211,6 +211,8 @@ private:
 	irr_ptr<GUIFormSpecMenu>              m_menu;
 	/** LuaCraft native menu prototype (shown above the classic menu) */
 	GUIModalMenu                         *m_lpmenu = nullptr;
+	u64                                   m_lp_ui_poll_ms = 0;
+	bool                                  m_lp_dialog_open = false;
 
 	/** reference to kill variable managed by SIGINT handler */
 	volatile std::sig_atomic_t           &m_kill;
