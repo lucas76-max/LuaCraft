@@ -263,11 +263,12 @@ If `android/keystore.properties` is missing, the release build is unsigned.
 
 ### Test APK from GitHub Actions
 
-The `android` workflow also builds an installable debug-signed arm64-v8a APK
-and uploads it as the `LuaCraft-test-arm64-v8a-debug` artifact (a zip with
-`app-arm64-v8a-debug.apk` inside), next to the unsigned release APKs. Open
-the workflow run in the **Actions** tab of the repository and download the
-artifact from the **Artifacts** section. This test APK is not a public release.
+The `android` workflow also builds installable debug-signed APKs and uploads
+them as the `LuaCraft-test-arm64-v8a-debug` artifact (a zip that contains
+`app-arm64-v8a-debug.apk` for arm64 phones), next to the unsigned release
+APKs. Open the workflow run in the **Actions** tab of the repository and
+download the artifact from the **Artifacts** section. This test APK is not a
+public release.
 
 Check a release APK:
 
