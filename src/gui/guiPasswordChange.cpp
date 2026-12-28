@@ -24,6 +24,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include <IGUIButton.h>
 #include <IGUIStaticText.h>
 #include <IGUIFont.h>
+#include <IGUISkin.h>
 #include <IVideoDriver.h>
 
 #include "gettext.h"
@@ -58,6 +59,22 @@ void GUIPasswordChange::regenerateGui(v2u32 screensize)
 		Remove stuff
 	*/
 	removeAllChildren();
+
+	// LuaCraft: monochrome skin for the native dialog widgets.
+	if (gui::IGUISkin *skin = Environment->getSkin()) {
+		skin->setColor(gui::EGDC_BUTTON_TEXT, video::SColor(255, 235, 235, 235));
+		skin->setColor(gui::EGDC_3D_FACE, video::SColor(255, 24, 24, 24));
+		skin->setColor(gui::EGDC_3D_SHADOW, video::SColor(255, 12, 12, 12));
+		skin->setColor(gui::EGDC_3D_HIGH_LIGHT, video::SColor(255, 64, 64, 64));
+		skin->setColor(gui::EGDC_3D_DARK_SHADOW, video::SColor(255, 8, 8, 8));
+		skin->setColor(gui::EGDC_3D_LIGHT, video::SColor(255, 40, 40, 40));
+		skin->setColor(gui::EGDC_EDITABLE, video::SColor(255, 18, 18, 18));
+		skin->setColor(gui::EGDC_FOCUSED_EDITABLE, video::SColor(255, 32, 32, 32));
+		skin->setColor(gui::EGDC_WINDOW, video::SColor(255, 18, 18, 18));
+		skin->setColor(gui::EGDC_WINDOW_SYMBOL, video::SColor(255, 230, 230, 230));
+		skin->setColor(gui::EGDC_HIGH_LIGHT, video::SColor(255, 64, 64, 64));
+		skin->setColor(gui::EGDC_HIGH_LIGHT_TEXT, video::SColor(255, 255, 255, 255));
+	}
 
 	/*
 		Calculate new sizes and positions
@@ -149,8 +166,15 @@ void GUIPasswordChange::drawMenu()
 		return;
 	video::IVideoDriver *driver = Environment->getVideoDriver();
 
-	video::SColor bgcolor(140, 0, 0, 0);
-	driver->draw2DRectangle(bgcolor, AbsoluteRect, &AbsoluteClippingRect);
+	// LuaCraft: dark veil and monochrome card behind the dialog.
+	driver->draw2DRectangle(video::SColor(170, 5, 5, 5), AbsoluteRect,
+			&AbsoluteClippingRect);
+	driver->draw2DRectangle(video::SColor(235, 18, 18, 18),
+			core::rect<s32>(AbsoluteRect.UpperLeftCorner.X + 10,
+				AbsoluteRect.UpperLeftCorner.Y + 46,
+				AbsoluteRect.LowerRightCorner.X - 10,
+				AbsoluteRect.LowerRightCorner.Y - 10),
+			&AbsoluteClippingRect);
 
 	gui::IGUIElement::draw();
 #ifdef __ANDROID__

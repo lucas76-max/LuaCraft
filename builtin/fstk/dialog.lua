@@ -48,6 +48,16 @@ local dialog_metatable = {
 dialog_metatable.__index = dialog_metatable
 
 function dialog_create(name,get_formspec,buttonhandler,eventhandler)
+	-- LuaCraft: give every classic dialog the monochrome client design
+	-- (background screenshot, dark veil and matching widgets).
+	local lp = rawget(_G, "lp_theme")
+	if lp and lp.style_formspec then
+		local inner = get_formspec
+		get_formspec = function(...)
+			return lp.style_formspec(inner(...))
+		end
+	end
+
 	local self = {}
 
 	self.name = name

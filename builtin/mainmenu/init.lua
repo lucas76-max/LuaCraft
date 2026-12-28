@@ -149,6 +149,9 @@ local function init_globals()
 
 	-- LuaCraft: data/action bridge for the native C++ menu (luacraft_call).
 	luacraft_call = dofile(menupath .. DIR_DELIM .. "luacraft_bridge.lua")(tv_main)
+	if lp_settings then
+		lp_settings.parent = tv_main
+	end
 
 	-- synchronous, chain parents to only show one at a time
 	local parent = tv_main

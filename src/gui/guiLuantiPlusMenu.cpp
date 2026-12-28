@@ -1188,6 +1188,8 @@ void GUILuantiPlusMenu::onDialogClosed()
 	// A classic Lua dialog (settings, ContentDB, package page) was closed:
 	// refresh the data that may have changed and animate the content back in.
 	refreshData(false);
+	if (m_settings_open)
+		refreshSettings();
 	computeLayout(m_layout.screensize);
 	clampScroll(m_layout.screensize);
 	// No background change here: switchSection already requested one and the
@@ -1268,6 +1270,18 @@ void GUILuantiPlusMenu::getAndroidUIInput()
 	const porting::AndroidDialogState state = getAndroidUIInputState();
 	if (state == porting::DIALOG_SHOWN)
 		return;
+	if (m_set_edit_mode != 0) {
+		m_jni_field_name.clear();
+		if (state == porting::DIALOG_CANCELED ||
+				porting::getLastInputDialogType() != porting::TEXT_INPUT) {
+			m_set_edit_mode = 0;
+			m_set_edit_idx = -1;
+			m_set_edit_value.clear();
+			return;
+		}
+		applySetEdit(porting::getInputDialogMessage());
+		return;
+	}
 	if (m_edit_field == Field::None) {
 		m_jni_field_name.clear();
 		return;
@@ -1406,8 +1420,7 @@ void GUILuantiPlusMenu::handleAction(const std::string &id, u64 now)
 		return;
 	}
 	if (id == "settings") {
-		// Keep the native menu behind the classic settings dialog.
-		callLua("open_settings", "{}");
+		openSettings();
 		return;
 	}
 
@@ -1650,6 +1663,11 @@ bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 			return true;
 	}
 
+	if (m_settings_open && event.EventType == EET_KEY_INPUT_EVENT) {
+		handleSettingsKey(event);
+		return true;
+	}
+
 	if (event.EventType == EET_KEY_INPUT_EVENT && m_edit_field != Field::None) {
 		if (!event.KeyInput.PressedDown)
 			return true;
@@ -1691,6 +1709,45 @@ bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 		const s32 y = event.MouseInput.Y;
 		const core::position2d<s32> pos(x, y);
 
+		if (m_settings_open) {
+			m_pointer = pos;
+			if (event.MouseInput.Event == EMIE_LMOUSE_PRESSED_DOWN)
+				return handleSettingsPress(pos, now);
+			if (event.MouseInput.Event == EMIE_MOUSE_MOVED) {
+				if (m_set_drag) {
+					const s32 dy = m_set_drag_start_y - y;
+					if (std::abs(dy) > std::max<s32>(6,
+							(s32)(0.10f * m_layout.u)))
+						m_set_drag_moved = true;
+					if (m_set_drag_moved) {
+						if (m_set_drag == 1)
+							m_set_left_scroll = std::clamp(
+									m_set_drag_start_scroll + (f32)dy,
+									0.0f, m_set_left_max);
+						else
+							m_set_right_scroll = std::clamp(
+									m_set_drag_start_scroll + (f32)dy,
+									0.0f, m_set_right_max);
+					}
+				}
+				return true;
+			}
+			if (event.MouseInput.Event == EMIE_LMOUSE_LEFT_UP) {
+				m_set_drag = 0;
+				return true;
+			}
+			if (event.MouseInput.Event == EMIE_MOUSE_WHEEL) {
+				m_set_right_scroll = std::clamp(m_set_right_scroll -
+						event.MouseInput.Wheel * (f32)(0.8f * m_layout.u),
+						0.0f, m_set_right_max);
+				return true;
+			}
+			if (event.MouseInput.Event == EMIE_LMOUSE_PRESSED_DOWN) {
+				return handleSettingsPress(pos, now);
+			}
+			return true;
+		}
+
 		if (event.MouseInput.Event == EMIE_LMOUSE_PRESSED_DOWN) {
 			m_pointer = pos;
 			if (m_confirm != Confirm::None || m_new_world) {
@@ -1709,7 +1766,7 @@ bool GUILuantiPlusMenu::OnEvent(const SEvent &event)
 				return true;
 			}
 			if (m_layout.settings.isPointInside(pos)) {
-				callLua("open_settings", "{}");
+				openSettings();
 				return true;
 			}
 			const auto &defs = sections();
@@ -2701,6 +2758,15 @@ void GUILuantiPlusMenu::drawMenu()
 	pollAsync(now);
 	pollUpdate(now);
 
+	if (m_settings_open) {
+		driver->draw2DRectangle(video::SColor(255, 5, 5, 5),
+				core::rect<s32>(0, 0, (s32)size.X, (s32)size.Y));
+		drawBackground(driver, now);
+		drawSettings(driver, now);
+		drawFade(driver, now);
+		return;
+	}
+
 	driver->draw2DRectangle(video::SColor(255, 5, 5, 5),
 			core::rect<s32>(0, 0, (s32)size.X, (s32)size.Y));
 	drawBackground(driver, now);
@@ -2800,6 +2866,31 @@ bool GUILuantiPlusMenu::handleGamepad(const SEvent &event, u64 now)
 			m_edit_field = Field::None;
 		return true;
 	}
+	if (m_settings_open) {
+		if (b == GamepadButton::EAST || b == GamepadButton::START) {
+			closeSettings();
+		} else if (b == GamepadButton::DPAD_DOWN) {
+			m_set_right_scroll = std::clamp(m_set_right_scroll +
+					(f32)(0.8f * m_layout.u), 0.0f, m_set_right_max);
+		} else if (b == GamepadButton::DPAD_UP) {
+			m_set_right_scroll = std::clamp(m_set_right_scroll -
+					(f32)(0.8f * m_layout.u), 0.0f, m_set_right_max);
+		} else if (b == GamepadButton::DPAD_LEFT ||
+				b == GamepadButton::DPAD_RIGHT) {
+			if (!m_set_pages.empty()) {
+				int curp = 0;
+				for (size_t i = 0; i < m_set_pages.size(); i++) {
+					if (m_set_pages[i].id == m_set_page)
+						curp = (int)i;
+				}
+				const int n = (int)m_set_pages.size();
+				curp = ((curp + (b == GamepadButton::DPAD_RIGHT ? 1 : -1)) %
+						n + n) % n;
+				settingsActionOne("page_" + m_set_pages[curp].id);
+			}
+		}
+		return true;
+	}
 	if (m_confirm != Confirm::None || m_new_world) {
 		if (b == GamepadButton::SOUTH) {
 			if (m_new_world)
@@ -2862,8 +2953,982 @@ bool GUILuantiPlusMenu::handleGamepad(const SEvent &event, u64 now)
 		return true;
 	}
 	if (b == GamepadButton::START) {
-		callLua("open_settings", "{}");
+		openSettings();
 		return true;
 	}
 	return false;
+}
+// ---------------------------------------------------------------------------
+// LuaCraft: native Settings screen
+// ---------------------------------------------------------------------------
+
+void GUILuantiPlusMenu::openSettings()
+{
+	m_settings_open = true;
+	m_set_loaded = false;
+	m_set_query.clear();
+	m_set_right_scroll = 0.0f;
+	m_set_left_scroll = 0.0f;
+	m_set_edit_mode = 0;
+	m_set_edit_idx = -1;
+	m_set_edit_value.clear();
+	m_set_drag = 0;
+	m_edit_field = Field::None;
+	refreshSettings();
+	computeLayout(m_layout.screensize);
+}
+
+void GUILuantiPlusMenu::closeSettings()
+{
+	m_settings_open = false;
+	m_set_edit_mode = 0;
+	m_set_edit_idx = -1;
+	m_set_drag = 0;
+	m_set_hits.clear();
+	computeLayout(m_layout.screensize);
+	refreshData(false);
+}
+
+void GUILuantiPlusMenu::refreshSettings(const std::string &query, bool use_query)
+{
+	if (use_query)
+		m_set_query = query;
+	Json::Value arg(Json::objectValue);
+	if (use_query)
+		arg["query"] = m_set_query;
+	std::string out;
+	if (!callLua("settings_model", toJson(arg), &out))
+		return;
+	Json::Value root;
+	if (!parseJson(out, root) || !root.isObject())
+		return;
+	const std::string prev_page = m_set_page;
+	const std::string prev_query = m_set_query;
+	m_set_pages.clear();
+	m_set_items.clear();
+	m_set_page.clear();
+	m_set_page_title.clear();
+	if (root["page"].isObject()) {
+		m_set_page = jsonStr(root["page"], "id");
+		m_set_page_title = jsonStr(root["page"], "title");
+	}
+	m_set_advanced = jsonBool(root, "advanced", false);
+	m_set_technical = jsonBool(root, "technical", false);
+	const Json::Value &pages = root["pages"];
+	if (pages.isArray()) {
+		for (const auto &p : pages) {
+			SetPage sp;
+			sp.id = jsonStr(p, "id");
+			sp.title = jsonStr(p, "title");
+			sp.section = jsonStr(p, "section");
+			m_set_pages.push_back(sp);
+		}
+	}
+	const Json::Value &items = root["items"];
+	if (items.isArray()) {
+		for (const auto &it : items) {
+			if (!it.isObject())
+				continue;
+			SetItem s;
+			s.kind = jsonStr(it, "kind");
+			s.name = jsonStr(it, "name");
+			s.type = jsonStr(it, "type");
+			s.label = jsonStr(it, "label");
+			s.desc = jsonStr(it, "desc");
+			s.text = jsonStr(it, "text");
+			s.action = jsonStr(it, "action");
+			s.default_text = jsonStr(it, "default_text");
+			s.idx = jsonInt(it, "idx", 0);
+			s.selected = jsonInt(it, "selected", 1);
+			s.min = (float)it.get("min", 0.0).asDouble();
+			s.max = (float)it.get("max", 0.0).asDouble();
+			s.step = (float)it.get("step", 1.0).asDouble();
+			s.primary = jsonBool(it, "primary", false);
+			s.has_value = jsonBool(it, "has_value", false);
+			if (s.kind == "setting" && s.type == "bool")
+				s.bool_value = jsonBool(it, "value", false);
+			else if (s.kind == "setting" && (s.type == "int" || s.type == "float")) {
+				if (it["value"].isNumeric())
+					s.value = std::to_string(it["value"].asInt64());
+				else
+					s.value = jsonStr(it, "value");
+			} else
+				s.value = jsonStr(it, "value");
+			if (s.kind == "setting" && s.type == "key" && s.value.empty())
+				s.value = "";
+			const Json::Value &opts = it["options"];
+			if (opts.isArray()) {
+				for (const auto &o : opts) {
+					SetOpt so;
+					so.label = jsonStr(o, "label");
+					so.value = jsonStr(o, "value");
+					so.active = jsonBool(o, "active", false);
+					s.options.push_back(so);
+				}
+			}
+			const Json::Value &vals = it["values"];
+			if (vals.isArray()) {
+				for (const auto &o : vals) {
+					SetOpt so;
+					so.label = jsonStr(o, "label");
+					so.value = jsonStr(o, "value");
+					s.options.push_back(so);
+				}
+			}
+			const Json::Value &poss = it["possible"];
+			if (poss.isArray()) {
+				for (const auto &p : poss) {
+					SetFlagOpt fo;
+					fo.name = jsonStr(p, "name");
+					fo.label = jsonStr(p, "label");
+					fo.on = jsonBool(p, "on", false);
+					s.possible.push_back(fo);
+				}
+			}
+			s.intro = jsonStr(it, "intro");
+			s.note = jsonStr(it, "note");
+			s.toggle_label = jsonStr(it, "toggle_label");
+			s.unavailable_text = jsonStr(it, "unavailable_text");
+			s.empty_text = jsonStr(it, "empty_text");
+			s.confirm_text = jsonStr(it, "confirm_text");
+			s.delete_label = jsonStr(it, "delete_label");
+			s.cancel_label = jsonStr(it, "cancel_label");
+			s.remember = jsonBool(it, "remember", false);
+			s.available = jsonBool(it, "available", false);
+			const Json::Value &ents = it["entries"];
+			if (ents.isArray()) {
+				for (const auto &e : ents) {
+					SetLoginEntry le;
+					le.idx = jsonInt(e, "idx", 0);
+					le.address = jsonStr(e, "address");
+					le.name = jsonStr(e, "name");
+					le.port = jsonInt(e, "port", 30000);
+					le.accounts = jsonInt(e, "accounts", 1);
+					le.pending = jsonBool(e, "pending", false);
+					s.entries.push_back(le);
+				}
+			}
+			m_set_items.push_back(s);
+		}
+	}
+	if (m_set_page != prev_page || m_set_query != prev_query)
+		m_set_right_scroll = 0.0f;
+	m_set_loaded = true;
+}
+
+void GUILuantiPlusMenu::settingsAction(
+		const std::vector<std::pair<std::string, std::string>> &fields)
+{
+	Json::Value fobj(Json::objectValue);
+	for (const auto &f : fields)
+		fobj[f.first] = f.second;
+	Json::Value arg(Json::objectValue);
+	arg["fields"] = fobj;
+	callLua("settings_action", toJson(arg));
+	refreshSettings();
+}
+
+void GUILuantiPlusMenu::settingsActionOne(const std::string &key,
+		const std::string &value)
+{
+	settingsAction({{key, value}});
+}
+
+void GUILuantiPlusMenu::startSetEdit(int mode, int idx, const std::string &value)
+{
+	m_set_edit_mode = mode;
+	m_set_edit_idx = idx;
+	m_set_edit_value = value;
+	m_set_drag = 0;
+#ifdef __ANDROID__
+	if (!porting::hasPhysicalKeyboardAndroid()) {
+		m_jni_field_name = "lp_set";
+		porting::showTextInputDialog("", value, 2);
+	} else {
+		m_jni_field_name.clear();
+	}
+#endif
+}
+
+void GUILuantiPlusMenu::applySetEdit(const std::string &value)
+{
+	const int mode = m_set_edit_mode;
+	const int idx = m_set_edit_idx;
+	m_set_edit_mode = 0;
+	m_set_edit_idx = -1;
+	m_set_edit_value.clear();
+	if (mode == 1) {
+		refreshSettings(trimStr(value), true);
+		return;
+	}
+	if (mode == 2) {
+		for (const auto &it : m_set_items) {
+			if (it.kind != "setting" || it.idx != idx)
+				continue;
+			const std::string v = trimStr(value);
+			if (it.type == "v3f") {
+				const std::string key = "lp_v3f_" + it.name;
+				settingsAction({{key, v}, {"key_enter_field", key}});
+			} else {
+				settingsAction({{it.name, v}, {"set_" + it.name, "true"}});
+			}
+			return;
+		}
+	}
+}
+
+bool GUILuantiPlusMenu::handleSettingsKey(const SEvent &event)
+{
+	if (event.EventType != EET_KEY_INPUT_EVENT)
+		return false;
+	if (!event.KeyInput.PressedDown)
+		return true;
+	const EKEY_CODE key = event.KeyInput.Key;
+	if (m_set_edit_mode != 0) {
+		if (key == KEY_ESCAPE) {
+			m_set_edit_mode = 0;
+			m_set_edit_idx = -1;
+			m_set_edit_value.clear();
+#ifdef __ANDROID__
+			m_jni_field_name.clear();
+#endif
+			return true;
+		}
+		if (key == KEY_RETURN) {
+			applySetEdit(m_set_edit_value);
+			return true;
+		}
+		if (key == KEY_BACK) {
+			if (!m_set_edit_value.empty()) {
+				size_t p = m_set_edit_value.size() - 1;
+				while (p > 0 && ((unsigned char)m_set_edit_value[p] & 0xC0) == 0x80)
+					p--;
+				m_set_edit_value.erase(p);
+			}
+			return true;
+		}
+		const wchar_t ch = event.KeyInput.Char;
+		if (ch >= 32 && ch != 127 && m_set_edit_value.size() < 200) {
+			m_set_edit_value += wide_to_utf8(std::wstring(1, ch));
+		}
+		return true;
+	}
+	if (key == KEY_ESCAPE) {
+		closeSettings();
+		return true;
+	}
+	return false;
+}
+
+bool GUILuantiPlusMenu::handleSettingsPress(const core::position2d<s32> &pos,
+		u64 now)
+{
+	(void)now;
+	for (const auto &h : m_set_hits) {
+		if (!h.rect.isPointInside(pos))
+			continue;
+		if (h.type == 0) {
+			if (h.action == "back") {
+				closeSettings();
+			} else if (!h.action.empty()) {
+				settingsActionOne(h.action);
+			}
+		} else if (h.type == 2) {
+			startSetEdit(1, -1, m_set_query);
+		} else if (h.type == 1) {
+			for (const auto &it : m_set_items) {
+				if (it.kind == "setting" && it.idx == h.idx) {
+					startSetEdit(2, h.idx, it.value);
+					break;
+				}
+			}
+		}
+		return true;
+	}
+	if (m_set_content_rect.isPointInside(pos)) {
+		m_set_drag = 2;
+		m_set_drag_moved = false;
+		m_set_drag_start_y = pos.Y;
+		m_set_drag_start_scroll = m_set_right_scroll;
+		return true;
+	}
+	if (m_set_left_rect.isPointInside(pos)) {
+		m_set_drag = 1;
+		m_set_drag_moved = false;
+		m_set_drag_start_y = pos.Y;
+		m_set_drag_start_scroll = m_set_left_scroll;
+		return true;
+	}
+	return true;
+}
+
+void GUILuantiPlusMenu::setButton(video::IVideoDriver *driver,
+		const core::rect<s32> &r, const std::string &label, bool primary,
+		bool hover, unsigned int px, const core::rect<s32> *clip)
+{
+	video::ITexture *tex = nullptr;
+	if (primary)
+		tex = hover ? m_btn_primary_hover : m_btn_primary;
+	else
+		tex = hover ? m_btn_ghost_hover : m_btn_ghost;
+	drawNine(driver, tex, r, 12, clip, m_layout.u);
+	drawStringCentered(driver, clip, label, r, px, true,
+			primary ? video::SColor(255, 5, 5, 5) : COL_BTN_TEXT);
+}
+
+void GUILuantiPlusMenu::setFieldBox(video::IVideoDriver *driver,
+		const core::rect<s32> &r, const std::string &text, bool editing,
+		const core::rect<s32> *clip, bool centered)
+{
+	drawNine(driver, m_field_tex, r, 14, clip, m_layout.u);
+	if (editing) {
+		driver->draw2DRectangle(video::SColor(255, 255, 255, 255),
+				core::rect<s32>(r.UpperLeftCorner.X + (s32)(0.14f * m_layout.u),
+						r.LowerRightCorner.Y - (s32)(0.05f * m_layout.u),
+						r.LowerRightCorner.X - (s32)(0.14f * m_layout.u),
+						r.LowerRightCorner.Y - (s32)(0.02f * m_layout.u)));
+	}
+	std::string shown = text;
+	if (editing)
+		shown += "|";
+	const unsigned int px = fontPx(m_layout.u, 0.84f);
+	if (centered) {
+		core::rect<s32> inner = r;
+		inner.UpperLeftCorner.X += (s32)(0.08f * m_layout.u);
+		inner.LowerRightCorner.X -= (s32)(0.08f * m_layout.u);
+		drawStringCentered(driver, clip, shown, inner, px, true, COL_TITLE);
+		return;
+	}
+	const unsigned int th = textHeight("Ag", px, false);
+	const s32 ty = r.UpperLeftCorner.Y + (r.getHeight() - (s32)th) / 2 -
+			(s32)(0.02f * m_layout.u);
+	core::rect<s32> tc = r;
+	tc.UpperLeftCorner.X += (s32)(0.16f * m_layout.u);
+	tc.LowerRightCorner.X -= (s32)(0.16f * m_layout.u);
+	if (clip) {
+		tc.UpperLeftCorner.Y = std::max(tc.UpperLeftCorner.Y, clip->UpperLeftCorner.Y);
+		tc.LowerRightCorner.Y = std::min(tc.LowerRightCorner.Y, clip->LowerRightCorner.Y);
+	}
+	drawString(driver, &tc, shown, tc.UpperLeftCorner.X, ty, px, false, COL_TITLE, false);
+}
+
+void GUILuantiPlusMenu::drawSettings(video::IVideoDriver *driver, u64 now)
+{
+	(void)now;
+	const Layout &L = m_layout;
+	const f32 u = L.u;
+	const s32 W = (s32)L.screensize.X;
+	const s32 mx = L.ox + (s32)(0.44f * u);
+	const s32 right = W - (s32)(0.45f * u);
+	const s32 top = L.oy + (s32)(0.42f * u);
+	m_set_hits.clear();
+
+	drawString(driver, nullptr, T("Settings"), mx, top, fontPx(u, 2.0f), true,
+			COL_TITLE);
+
+	// Search field, top right.
+	{
+		const s32 sw = (s32)(5.4f * u), sh = (s32)(0.78f * u);
+		const s32 sx = right - sw, sy = top + (s32)(0.12f * u);
+		m_set_search_rect = core::rect<s32>(sx, sy, sx + sw, sy + sh);
+		const bool editing = (m_set_edit_mode == 1);
+		std::string stext = editing ? m_set_edit_value : m_set_query;
+		if (stext.empty() && !editing)
+			stext = T("Search settings...");
+		setFieldBox(driver, m_set_search_rect, stext, editing);
+		SetHit h;
+		h.rect = m_set_search_rect;
+		h.type = 2;
+		m_set_hits.push_back(h);
+	}
+
+	// Cards geometry.
+	const s32 body_top = L.oy + (s32)(1.92f * u);
+	const s32 foot_h = (s32)(0.82f * u);
+	const s32 foot_y = L.oy + (s32)(9.02f * u);
+	const s32 body_bot = foot_y - (s32)(0.30f * u);
+	const s32 body_h = body_bot - body_top;
+	const s32 lw = (s32)(4.15f * u);
+	const core::rect<s32> left_card(mx, body_top, mx + lw, body_bot);
+	m_set_left_rect = left_card;
+	drawNine(driver, m_card_tex, left_card, 20, nullptr, u);
+	const core::rect<s32> lclip(mx + (s32)(0.16f * u), body_top + (s32)(0.16f * u),
+			mx + lw - (s32)(0.18f * u), body_bot - (s32)(0.16f * u));
+
+	// Left: settings pages grouped by section.
+	{
+		const s32 g = (s32)(0.12f * u);
+		const s32 bh = (s32)(0.66f * u);
+		const s32 bpx = fontPx(u, 0.86f);
+		const s32 spx = fontPx(u, 0.60f);
+		f32 cur = 0.0f;
+		std::string last_section;
+		for (size_t i = 0; i < m_set_pages.size(); i++) {
+			const SetPage &p = m_set_pages[i];
+			if (p.section != last_section) {
+				if (i > 0)
+					cur += (f32)(0.12f * u);
+				const s32 ly = lclip.UpperLeftCorner.Y + (s32)cur -
+						(s32)m_set_left_scroll;
+				drawString(driver, &lclip, p.section,
+						lclip.UpperLeftCorner.X + (s32)(0.14f * u), ly,
+						spx, true, COL_MUTED, false);
+				cur += (f32)(textHeight("Ag", spx, true) + (s32)(0.16f * u));
+				last_section = p.section;
+			}
+			const s32 by = lclip.UpperLeftCorner.Y + (s32)cur -
+					(s32)m_set_left_scroll;
+			const core::rect<s32> br(lclip.UpperLeftCorner.X,
+					by + (s32)(0.06f * u),
+					lclip.LowerRightCorner.X - (s32)(0.04f * u),
+					by + (s32)(0.06f * u) + bh);
+			const bool active = (p.id == m_set_page);
+			const bool hover = br.isPointInside(m_pointer);
+			setButton(driver, br, p.title, active, hover, bpx, &lclip);
+			if (br.LowerRightCorner.Y > lclip.UpperLeftCorner.Y &&
+					br.UpperLeftCorner.Y < lclip.LowerRightCorner.Y) {
+				SetHit h;
+				h.rect = br;
+				h.action = "page_" + p.id;
+				m_set_hits.push_back(h);
+			}
+			cur += (f32)(bh + g) + (f32)(0.10f * u);
+		}
+		if (m_set_pages.empty()) {
+			drawString(driver, &lclip, T("No results"),
+					lclip.UpperLeftCorner.X + (s32)(0.14f * u),
+					lclip.UpperLeftCorner.Y, bpx, false, COL_MUTED, false);
+		}
+		m_set_left_max = std::max(0.0f, cur - (f32)lclip.getHeight());
+		m_set_left_scroll = std::clamp(m_set_left_scroll, 0.0f, m_set_left_max);
+		if (m_set_left_max > 0.0f) {
+			const f32 frac = (f32)lclip.getHeight() /
+					((f32)lclip.getHeight() + m_set_left_max);
+			const s32 bar_w = std::max<s32>(2, (s32)(0.06f * u));
+			const s32 bar_h = (s32)((f32)lclip.getHeight() * frac);
+			const s32 bar_y = lclip.UpperLeftCorner.Y +
+					(s32)((f32)(lclip.getHeight() - bar_h) *
+						(m_set_left_max > 0.0f ?
+							m_set_left_scroll / m_set_left_max : 0.0f));
+			driver->draw2DRectangle(video::SColor(110, 255, 255, 255),
+					core::rect<s32>(left_card.LowerRightCorner.X - bar_w - 2,
+						bar_y, left_card.LowerRightCorner.X - 2, bar_y + bar_h));
+		}
+	}
+
+	// Right: the selected page.
+	const s32 rx = mx + lw + (s32)(0.35f * u);
+	const core::rect<s32> right_card(rx, body_top, right, body_bot);
+	drawNine(driver, m_card_tex, right_card, 20, nullptr, u);
+
+	const std::string title = m_set_page_title.empty() ?
+			T("No results") : m_set_page_title;
+	drawString(driver, nullptr, title, rx + (s32)(0.36f * u),
+			body_top + (s32)(0.26f * u), fontPx(u, 1.55f), true, COL_TITLE);
+	{
+		const s32 ly = body_top + (s32)(1.02f * u);
+		driver->draw2DRectangle(COL_ROW_LINE,
+				core::rect<s32>(rx + (s32)(0.36f * u), ly,
+					right - (s32)(0.36f * u), ly + 1));
+	}
+
+	const core::rect<s32> cclip(rx + (s32)(0.38f * u), body_top + (s32)(1.14f * u),
+			right - (s32)(0.38f * u), body_bot - (s32)(0.18f * u));
+	m_set_content_rect = cclip;
+	const s32 x0 = cclip.UpperLeftCorner.X;
+	const s32 cw = cclip.getWidth() - (s32)(0.16f * u);
+	const s32 gap = (s32)(0.14f * u);
+	auto baseY = [&](f32 cur) -> s32 {
+		return cclip.UpperLeftCorner.Y + (s32)cur - (s32)m_set_right_scroll;
+	};
+	auto addHit = [&](const core::rect<s32> &r, int type,
+			const std::string &action, int idx) {
+		if (r.LowerRightCorner.Y <= cclip.UpperLeftCorner.Y ||
+				r.UpperLeftCorner.Y >= cclip.LowerRightCorner.Y)
+			return;
+		SetHit h;
+		h.rect = r;
+		h.type = type;
+		h.action = action;
+		h.idx = idx;
+		m_set_hits.push_back(h);
+	};
+	auto lineH = [&](unsigned int px, bool bold) -> s32 {
+		return (s32)textHeight("Ag", px, bold) + (s32)(0.10f * u);
+	};
+	auto drawLines = [&](const std::vector<std::string> &lines, s32 x, s32 y,
+			unsigned int px, bool bold, video::SColor col) -> s32 {
+		const s32 lh = lineH(px, bold);
+		for (const auto &ln : lines) {
+			drawString(driver, &cclip, ln, x, y, px, bold, col, false);
+			y += lh;
+		}
+		return y;
+	};
+	auto drawRowLine = [&](f32 cur) {
+		const s32 ly = baseY(cur);
+		if (ly > cclip.UpperLeftCorner.Y && ly < cclip.LowerRightCorner.Y)
+			driver->draw2DRectangle(COL_ROW_LINE,
+					core::rect<s32>(x0, ly, x0 + cw, ly + 1));
+	};
+
+	const s32 bpx = fontPx(u, 0.86f);
+	const s32 spx = fontPx(u, 0.72f);
+	const s32 tpx = fontPx(u, 0.98f);
+	const s32 hpx = fontPx(u, 1.02f);
+	const s32 btn_h = (s32)(0.72f * u);
+	const s32 rs = (s32)(0.54f * u);
+
+	f32 cur = (f32)(0.06f * u);
+	for (const SetItem &it : m_set_items) {
+		if (it.kind == "heading") {
+			cur += (f32)(0.18f * u);
+			drawString(driver, &cclip, it.text, x0, baseY(cur), hpx, true,
+					COL_TITLE, false);
+			cur += (f32)lineH(hpx, true) + (f32)(0.08f * u);
+			drawRowLine(cur);
+			cur += (f32)(0.16f * u);
+		} else if (it.kind == "note") {
+			const s32 y = baseY(cur);
+			const auto lines = wrapText(it.note, bpx, false, cw);
+			cur += (f32)(drawLines(lines, x0, y, bpx, false, COL_BODY) - y);
+			cur += (f32)(0.14f * u);
+		} else if (it.kind == "button") {
+			const s32 y = baseY(cur);
+			s32 yy = y;
+			if (!it.desc.empty()) {
+				const auto lines = wrapText(it.desc, bpx, false, cw);
+				yy = drawLines(lines, x0, yy, bpx, false, COL_BODY);
+				yy += (s32)(0.08f * u);
+			}
+			s32 bw = (s32)textWidth(it.label, bpx, true) + (s32)(1.10f * u);
+			bw = std::max<s32>(bw, (s32)(3.0f * u));
+			const core::rect<s32> br(x0, yy, x0 + bw, yy + btn_h);
+			setButton(driver, br, it.label, it.primary,
+					br.isPointInside(m_pointer), bpx, &cclip);
+			addHit(br, 0,
+					it.action == "touch_layout" ? "lp_touch_edit" : it.name, -1);
+			cur += (f32)(yy - y) + (f32)(btn_h + 0.22f * u);
+		} else if (it.kind == "view_range") {
+			const s32 y = baseY(cur);
+			const s32 ctrl_w = std::min<s32>((s32)(4.6f * u), (s32)(cw * 0.42f));
+			const s32 ctrl_x = x0 + cw - ctrl_w;
+			const s32 tw = ctrl_x - gap - x0;
+			const auto llines = wrapText(it.label, tpx, true, tw);
+			s32 ty = drawLines(llines, x0, y, tpx, true, COL_TITLE);
+			if (!it.desc.empty()) {
+				const auto dl = wrapText(it.desc, spx, false, tw);
+				ty = drawLines(dl, x0, ty + (s32)(0.04f * u), spx, false,
+						COL_MUTED);
+			}
+			s32 sy = y + (s32)(0.06f * u);
+			const s32 sq = (s32)(0.68f * u);
+			const core::rect<s32> minus(ctrl_x, sy, ctrl_x + sq, sy + sq);
+			const core::rect<s32> plus(ctrl_x + ctrl_w - sq, sy,
+					ctrl_x + ctrl_w, sy + sq);
+			setButton(driver, minus, "-", false,
+					minus.isPointInside(m_pointer), bpx, &cclip);
+			setButton(driver, plus, "+", false,
+					plus.isPointInside(m_pointer), bpx, &cclip);
+			drawStringCentered(driver, &cclip, it.value,
+					core::rect<s32>(ctrl_x + sq, sy,
+						ctrl_x + ctrl_w - sq, sy + sq),
+					tpx, true, COL_TITLE);
+			addHit(minus, 0, "lp_view_minus", -1);
+			addHit(plus, 0, "lp_view_plus", -1);
+			const s32 rowEnd = std::max(ty, sy + sq);
+			cur += (f32)(rowEnd - y) + (f32)(0.18f * u);
+			drawRowLine(cur);
+			cur += (f32)(0.14f * u);
+		} else if (it.kind == "choices") {
+			const s32 y = baseY(cur);
+			drawString(driver, &cclip, it.label, x0, y, tpx, true,
+					COL_TITLE, false);
+			s32 yy = y + lineH(tpx, true) + (s32)(0.08f * u);
+			s32 bx = x0;
+			for (size_t k = 0; k < it.options.size(); k++) {
+				const SetOpt &o = it.options[k];
+				s32 w = (s32)textWidth(o.label, spx, true) + (s32)(0.80f * u);
+				w = std::max<s32>(w, (s32)(1.5f * u));
+				if (bx > x0 && bx + w > x0 + cw) {
+					bx = x0;
+					yy += btn_h + (s32)(0.10f * u);
+				}
+				const core::rect<s32> br(bx, yy, bx + w, yy + btn_h);
+				setButton(driver, br, o.label, o.active,
+						br.isPointInside(m_pointer), spx, &cclip);
+				const char *prefix = "lp_ui_scale_";
+				if (it.action == "touch_size")
+					prefix = "lp_touch_size_";
+				else if (it.action == "touch_opacity")
+					prefix = "lp_touch_opacity_";
+				addHit(br, 0, std::string(prefix) + std::to_string(k + 1), -1);
+				bx += w + gap;
+			}
+			yy += btn_h;
+			if (!it.note.empty()) {
+				const auto nl = wrapText(it.note, bpx, false, cw);
+				yy = drawLines(nl, x0, yy + (s32)(0.06f * u), bpx, false,
+						COL_FAINT);
+			}
+			cur += (f32)(yy - y) + (f32)(0.20f * u);
+			drawRowLine(cur);
+			cur += (f32)(0.14f * u);
+		} else if (it.kind == "language") {
+			const s32 y = baseY(cur);
+			s32 yy = y;
+			{
+				const auto il = wrapText(it.intro, bpx, false, cw);
+				yy = drawLines(il, x0, yy, bpx, false, COL_BODY);
+				yy += (s32)(0.10f * u);
+			}
+			for (size_t k = 0; k < it.options.size(); k++) {
+				const SetOpt &o = it.options[k];
+				if (o.value != "")
+					continue;
+				const core::rect<s32> br(x0, yy, x0 + cw, yy + btn_h);
+				setButton(driver, br, o.label, o.active,
+						br.isPointInside(m_pointer), bpx, &cclip);
+				addHit(br, 0, "lp_lang_" + std::to_string(k + 1), -1);
+				yy += btn_h + (s32)(0.10f * u);
+				break;
+			}
+			const int cols = (cw >= (s32)(11.0f * u)) ? 3 : 2;
+			const s32 col_gap = (s32)(0.12f * u);
+			const s32 bw = (cw - (cols - 1) * col_gap) / cols;
+			int col = 0;
+			for (size_t k = 0; k < it.options.size(); k++) {
+				const SetOpt &o = it.options[k];
+				if (o.value == "")
+					continue;
+				const s32 bx = x0 + col * (bw + col_gap);
+				const core::rect<s32> br(bx, yy, bx + bw, yy + btn_h);
+				setButton(driver, br, o.label, o.active,
+						br.isPointInside(m_pointer), spx, &cclip);
+				addHit(br, 0, "lp_lang_" + std::to_string(k + 1), -1);
+				col++;
+				if (col >= cols) {
+					col = 0;
+					yy += btn_h + (s32)(0.10f * u);
+				}
+			}
+			if (col > 0)
+				yy += btn_h + (s32)(0.10f * u);
+			if (!it.note.empty()) {
+				const auto nl = wrapText(it.note, bpx, false, cw);
+				yy = drawLines(nl, x0, yy, bpx, false, COL_FAINT);
+			}
+			cur += (f32)(yy - y) + (f32)(0.20f * u);
+			drawRowLine(cur);
+			cur += (f32)(0.14f * u);
+		} else if (it.kind == "logins") {
+			const s32 y = baseY(cur);
+			s32 yy = y;
+			{
+				const auto il = wrapText(it.intro, bpx, false, cw);
+				yy = drawLines(il, x0, yy, bpx, false, COL_BODY);
+				yy += (s32)(0.10f * u);
+			}
+			{
+				const s32 bw = std::min<s32>(cw, (s32)(10.0f * u));
+				const core::rect<s32> br(x0, yy, x0 + bw, yy + btn_h);
+				setButton(driver, br, it.toggle_label, it.remember,
+						br.isPointInside(m_pointer), bpx, &cclip);
+				addHit(br, 0, "lp_remember_toggle", -1);
+				yy += btn_h + (s32)(0.18f * u);
+			}
+			if (!it.available) {
+				const auto nl = wrapText(it.unavailable_text, bpx, false, cw);
+				yy = drawLines(nl, x0, yy, bpx, false, COL_MUTED);
+			} else if (it.entries.empty()) {
+				const auto nl = wrapText(it.empty_text, bpx, false, cw);
+				yy = drawLines(nl, x0, yy, bpx, false, COL_MUTED);
+			} else {
+				const s32 eh = (s32)(0.92f * u);
+				const s32 del_w = (s32)(1.9f * u);
+				for (const SetLoginEntry &e : it.entries) {
+					const s32 card_h = e.pending ?
+							(s32)(2.10f * u) : (s32)(1.28f * u);
+					const core::rect<s32> card(x0, yy, x0 + cw, yy + card_h);
+					drawNine(driver, m_card_dark, card, 16, &cclip, u);
+					drawString(driver, &cclip,
+							e.address + ":" + std::to_string(e.port),
+							x0 + (s32)(0.20f * u), yy + (s32)(0.14f * u),
+							tpx, true, COL_TITLE, false);
+					std::string sub = e.name.empty() ? "-" : e.name;
+					if (e.accounts > 1)
+						sub += "  (" + std::to_string(e.accounts) +
+								" " + T("accounts") + ")";
+					drawString(driver, &cclip, sub,
+							x0 + (s32)(0.20f * u), yy + (s32)(0.64f * u),
+							spx, false, COL_MUTED, false);
+					if (e.pending) {
+						drawString(driver, &cclip, it.confirm_text,
+								x0 + (s32)(0.20f * u),
+								yy + (s32)(1.16f * u), bpx, true,
+								COL_TITLE, false);
+						const s32 bw = (s32)(1.9f * u);
+						const s32 by = yy + (s32)(1.36f * u);
+						const core::rect<s32> yes(x0 + cw -
+								(s32)(0.20f * u) - bw, by,
+								x0 + cw - (s32)(0.20f * u), by + eh);
+						const core::rect<s32> no(yes.UpperLeftCorner.X - gap - bw,
+								by, yes.UpperLeftCorner.X - gap, by + eh);
+						setButton(driver, no, it.cancel_label, false,
+								no.isPointInside(m_pointer), spx, &cclip);
+						setButton(driver, yes, it.delete_label, true,
+								yes.isPointInside(m_pointer), spx, &cclip);
+						addHit(no, 0, "lp_login_del_no", -1);
+						addHit(yes, 0, "lp_login_del_yes", -1);
+					} else {
+						const core::rect<s32> del(x0 + cw -
+								(s32)(0.20f * u) - del_w,
+								yy + (s32)(0.30f * u),
+								x0 + cw - (s32)(0.20f * u),
+								yy + (s32)(0.30f * u) + eh);
+						setButton(driver, del, it.delete_label, false,
+								del.isPointInside(m_pointer), spx, &cclip);
+						addHit(del, 0,
+								"lp_login_del_" + std::to_string(e.idx), -1);
+					}
+					yy += card_h + (s32)(0.12f * u);
+				}
+			}
+			cur += (f32)(yy - y) + (f32)(0.18f * u);
+			drawRowLine(cur);
+			cur += (f32)(0.14f * u);
+		} else if (it.kind == "setting") {
+			const bool has_reset = it.has_value;
+			const s32 reset_x = x0 + cw - rs;
+			const s32 ctrl_right = x0 + cw - (has_reset ? rs + gap : 0);
+			const s32 ctrl_w = std::clamp((s32)(cw * 0.40f),
+					(s32)(3.2f * u), (s32)(5.4f * u));
+			const s32 ctrl_x = ctrl_right - ctrl_w;
+			const s32 text_w = std::max<s32>((s32)(2.0f * u),
+					ctrl_x - gap - x0);
+
+			if (it.type == "flags") {
+				const s32 y = baseY(cur);
+				s32 yy = y;
+				const auto ll = wrapText(it.label, tpx, true, cw);
+				yy = drawLines(ll, x0, yy, tpx, true, COL_TITLE);
+				if (!it.desc.empty()) {
+					const auto dl = wrapText(it.desc, spx, false, cw);
+					yy = drawLines(dl, x0, yy + (s32)(0.02f * u), spx,
+							false, COL_MUTED);
+				}
+				yy += (s32)(0.10f * u);
+				s32 bx = x0;
+				for (const SetFlagOpt &o : it.possible) {
+					s32 w = (s32)textWidth(o.label, spx, true) +
+							(s32)(0.80f * u);
+					w = std::max<s32>(w, (s32)(1.5f * u));
+					if (bx > x0 && bx + w > x0 + cw) {
+						bx = x0;
+						yy += btn_h + (s32)(0.10f * u);
+					}
+					const core::rect<s32> br(bx, yy, bx + w, yy + btn_h);
+					setButton(driver, br, o.label, o.on,
+							br.isPointInside(m_pointer), spx, &cclip);
+					addHit(br, 0, "lp_flag_" + it.name + "_" + o.name, -1);
+					bx += w + gap;
+				}
+				yy += btn_h + (s32)(0.10f * u);
+				if (has_reset) {
+					const core::rect<s32> rr(x0 + cw - rs,
+							yy + (s32)(0.04f * u),
+							x0 + cw, yy + (s32)(0.04f * u) + rs);
+					setButton(driver, rr, "x", false,
+							rr.isPointInside(m_pointer), spx, &cclip);
+					addHit(rr, 0,
+							"reset_" + std::to_string(it.idx), -1);
+					yy += rs + (s32)(0.08f * u);
+				}
+				cur += (f32)(yy - y) + (f32)(0.14f * u);
+				drawRowLine(cur);
+				cur += (f32)(0.14f * u);
+				continue;
+			}
+
+			// Standard row: label and description on the left, control on
+			// the right, reset icon next to it.
+			const s32 y = baseY(cur);
+			const auto label_lines = wrapText(it.label, tpx, true, text_w);
+			const std::vector<std::string> desc_lines = it.desc.empty() ?
+					std::vector<std::string>() :
+					wrapText(it.desc, spx, false, text_w);
+			s32 left_h = (s32)label_lines.size() * lineH(tpx, true);
+			if (!desc_lines.empty())
+				left_h += (s32)(0.02f * u) +
+						(s32)desc_lines.size() * lineH(spx, false);
+			s32 ctrl_h = btn_h;
+			if (it.type == "key")
+				ctrl_h = std::max<s32>(btn_h,
+						(s32)wrapText(it.value, spx, false, ctrl_w).size() *
+						lineH(spx, false));
+			const s32 row_h = std::max(left_h, ctrl_h) + (s32)(0.24f * u);
+			const s32 mid_y = y + (s32)(0.12f * u) +
+					(row_h - (s32)(0.24f * u) - ctrl_h) / 2;
+			const s32 mid_x = mid_y + (ctrl_h - btn_h) / 2;
+			const s32 text_top = y + (s32)(0.12f * u) +
+					std::max<s32>(0, (ctrl_h - left_h) / 2);
+
+			s32 ty = drawLines(label_lines, x0, text_top, tpx, true, COL_TITLE);
+			if (!desc_lines.empty()) {
+				ty = drawLines(desc_lines, x0, ty + (s32)(0.02f * u), spx,
+						false, COL_MUTED);
+			}
+
+			if (has_reset) {
+				const core::rect<s32> rr(reset_x, mid_x, reset_x + rs,
+						mid_x + rs);
+				setButton(driver, rr, "x", false,
+						rr.isPointInside(m_pointer), spx, &cclip);
+				addHit(rr, 0, "reset_" + std::to_string(it.idx), -1);
+			}
+
+			if (it.type == "bool") {
+				const s32 bw = std::min<s32>((s32)(1.8f * u), ctrl_w);
+				const core::rect<s32> br(ctrl_x + ctrl_w - bw, mid_x,
+						ctrl_x + ctrl_w, mid_x + btn_h);
+				setButton(driver, br, it.bool_value ? T("Enabled") :
+						T("Disabled"), it.bool_value,
+						br.isPointInside(m_pointer), spx, &cclip);
+				addHit(br, 0, "lp_bool_" + it.name, -1);
+			} else if (it.type == "enum") {
+				const s32 sq = (s32)(0.62f * u);
+				const core::rect<s32> prev(ctrl_x, mid_x, ctrl_x + sq,
+						mid_x + btn_h);
+				const core::rect<s32> next(ctrl_x + ctrl_w - sq, mid_x,
+						ctrl_x + ctrl_w, mid_x + btn_h);
+				setButton(driver, prev, "<", false,
+						prev.isPointInside(m_pointer), bpx, &cclip);
+				setButton(driver, next, ">", false,
+						next.isPointInside(m_pointer), bpx, &cclip);
+				std::string cur_label;
+				const int sel = it.selected - 1;
+				if (sel >= 0 && sel < (int)it.options.size())
+					cur_label = it.options[sel].label;
+				drawStringCentered(driver, &cclip, cur_label,
+						core::rect<s32>(ctrl_x + sq, mid_x,
+							ctrl_x + ctrl_w - sq, mid_x + btn_h),
+						spx, true, COL_TITLE);
+				addHit(prev, 0, "lp_enum_prev_" + it.name, -1);
+				addHit(next, 0, "lp_enum_next_" + it.name, -1);
+			} else if (it.type == "int" || it.type == "float") {
+				const s32 sq = (s32)(0.62f * u);
+				const core::rect<s32> minus(ctrl_x, mid_x, ctrl_x + sq,
+						mid_x + btn_h);
+				const core::rect<s32> plus(ctrl_x + ctrl_w - sq, mid_x,
+						ctrl_x + ctrl_w, mid_x + btn_h);
+				setButton(driver, minus, "-", false,
+						minus.isPointInside(m_pointer), bpx, &cclip);
+				setButton(driver, plus, "+", false,
+						plus.isPointInside(m_pointer), bpx, &cclip);
+				const s32 fx = ctrl_x + sq + (s32)(0.08f * u);
+				const s32 fw = ctrl_w - 2 * sq - (s32)(0.16f * u);
+				const core::rect<s32> fr(fx, mid_x, fx + fw, mid_x + btn_h);
+				const bool editing = (m_set_edit_mode == 2 &&
+						m_set_edit_idx == it.idx);
+				setFieldBox(driver, fr, editing ? m_set_edit_value :
+						it.value, editing, &cclip, true);
+				addHit(minus, 0, "lp_num_minus_" + it.name, -1);
+				addHit(plus, 0, "lp_num_plus_" + it.name, -1);
+				addHit(fr, 1, "", it.idx);
+			} else if (it.type == "string" || it.type == "path" ||
+					it.type == "filepath") {
+				const core::rect<s32> fr(ctrl_x, mid_x, ctrl_x + ctrl_w,
+						mid_x + btn_h);
+				const bool editing = (m_set_edit_mode == 2 &&
+						m_set_edit_idx == it.idx);
+				setFieldBox(driver, fr, editing ? m_set_edit_value :
+						it.value, editing, &cclip);
+				addHit(fr, 1, "", it.idx);
+			} else if (it.type == "v3f") {
+				const core::rect<s32> fr(ctrl_x, mid_x, ctrl_x + ctrl_w,
+						mid_x + btn_h);
+				const bool editing = (m_set_edit_mode == 2 &&
+						m_set_edit_idx == it.idx);
+				setFieldBox(driver, fr, editing ? m_set_edit_value :
+						it.value, editing, &cclip, true);
+				addHit(fr, 1, "", it.idx);
+			} else if (it.type == "noise_params_2d" ||
+					it.type == "noise_params_3d") {
+				const s32 bw = std::min<s32>((s32)(1.8f * u), ctrl_w);
+				const core::rect<s32> br(ctrl_x + ctrl_w - bw, mid_x,
+						ctrl_x + ctrl_w, mid_x + btn_h);
+				setButton(driver, br, T("Edit"), false,
+						br.isPointInside(m_pointer), spx, &cclip);
+				addHit(br, 0, "edit_" + it.name, -1);
+			} else if (it.type == "key") {
+				const auto vl = wrapText(it.value, spx, false, ctrl_w);
+				s32 vy = mid_y + (btn_h - (s32)vl.size() *
+						lineH(spx, false)) / 2;
+				if (vy < mid_y)
+					vy = mid_y;
+				for (const auto &ln : vl) {
+					drawStringRight(driver, &cclip, ln, ctrl_x + ctrl_w,
+							vy, spx, false, COL_BODY, false);
+					vy += lineH(spx, false);
+				}
+			} else {
+				const auto vl = wrapText(it.value, spx, false, ctrl_w);
+				s32 vy = mid_y;
+				for (const auto &ln : vl) {
+					drawStringRight(driver, &cclip, ln, ctrl_x + ctrl_w,
+							vy, spx, false, COL_BODY, false);
+					vy += lineH(spx, false);
+				}
+			}
+			cur += (f32)row_h;
+			drawRowLine(cur);
+			cur += (f32)(0.06f * u);
+		}
+	}
+	cur += (f32)(0.20f * u);
+	m_set_right_max = std::max(0.0f, cur - (f32)cclip.getHeight());
+	m_set_right_scroll = std::clamp(m_set_right_scroll, 0.0f, m_set_right_max);
+	if (m_set_right_max > 0.0f) {
+		const f32 frac = std::max(0.08f,
+				(f32)cclip.getHeight() / (f32)(cclip.getHeight() +
+					(s32)m_set_right_max));
+		const s32 bar_w = std::max<s32>(2, (s32)(0.06f * u));
+		const s32 bar_h = std::max<s32>((s32)(0.4f * u),
+				(s32)((f32)cclip.getHeight() * frac));
+		const s32 bx = right - (s32)(0.20f * u);
+		const s32 bar_y = cclip.UpperLeftCorner.Y +
+				(s32)((f32)(cclip.getHeight() - bar_h) *
+					(m_set_right_scroll / m_set_right_max));
+		driver->draw2DRectangle(video::SColor(110, 255, 255, 255),
+				core::rect<s32>(bx, bar_y, bx + bar_w, bar_y + bar_h));
+	}
+
+	// Footer: back, advanced settings, technical names.
+	{
+		const s32 fpx = fontPx(u, 0.86f);
+		auto footBtn = [&](const std::string &id, const std::string &label,
+				bool primary, s32 x, s32 *next_x) {
+			s32 w = (s32)textWidth(label, fpx, true) + (s32)(1.0f * u);
+			w = std::max<s32>(w, (s32)(2.0f * u));
+			const core::rect<s32> br(x, foot_y, x + w, foot_y + foot_h);
+			setButton(driver, br, label, primary,
+					br.isPointInside(m_pointer), fpx);
+			SetHit h;
+			h.rect = br;
+			h.action = id;
+			m_set_hits.push_back(h);
+			if (next_x)
+				*next_x = x + w + (s32)(0.22f * u);
+		};
+		s32 bx = mx;
+		footBtn("back", T("Back"), false, bx, &bx);
+		footBtn("lp_toggle_advanced", T("Advanced settings"), m_set_advanced,
+				bx, &bx);
+		footBtn("lp_toggle_technical", T("Technical names"), m_set_technical,
+				bx, &bx);
+		drawStringRight(driver, nullptr, "LuaCraft  -  Luanti 5.18.1",
+				right, foot_y + (s32)(0.26f * u), fontPx(u, 0.62f), false,
+				COL_FAINT);
+	}
+	(void)body_h;
 }

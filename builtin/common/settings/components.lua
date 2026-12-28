@@ -48,6 +48,7 @@ end
 function make.heading(text, info_text)
 	return {
 		full_width = true,
+		heading_text = text,
 		info_text = info_text,
 		get_formspec = function(self, avail_w)
 			return ("label[0,0.6;%s]box[0,0.9;%f,0.05;#ccc6]"):format(core.formspec_escape(text), avail_w), 1.2
@@ -59,6 +60,7 @@ end
 function make.unavail_list(settings)
 	return {
 		full_width = true,
+		unavail_list = settings,
 		get_formspec = function(self, avail_w)
 			local h = 0.2
 			local fs = {}
@@ -79,10 +81,13 @@ local g_note_id = 1 -- hello stupid solution!
 --- @param text_color set a specific color (optional)
 --- @param lines number of lines of space to reserve. word-wrap will enable at > 1 (optional)
 function make.note(text, text_color, lines)
+	local raw_text = text
 	text = core.formspec_escape(text)
 	text_color = text_color or "#bbb"
 	return {
 		full_width = true,
+		note_text = raw_text,
+		note_color = text_color,
 		get_formspec = function(self, avail_w)
 			-- Assuming label height 0.4:
 			-- Position at y=0 to eat 0.2 of the padding above, leave 0.05.

@@ -401,6 +401,39 @@ function lp_theme.dialog_body(w, h)
 	})
 end
 
+--- Wrap a classic Lua dialog with the LuaCraft monochrome look: background
+--- screenshot, dark veil and monochrome widget styles. Used for every dialog
+--- that does not already use lp_theme.dialog_body (ContentDB, package page).
+function lp_theme.style_formspec(fs)
+	if type(fs) ~= "string" or fs == "" then
+		return fs
+	end
+	-- Already themed (dialog_body draws one of the lp_shot_* pictures).
+	if fs:find("lp_shot_", 1, true) then
+		return fs
+	end
+	local w, h = fs:match("size%[([%d%.%-]+),([%d%.%-]+)")
+	w = tonumber(w)
+	h = tonumber(h)
+	if not w or not h or w <= 0 or h <= 0 then
+		return fs
+	end
+	local s, e = fs:find("size%[[^%]]*%]")
+	if not s then
+		return fs
+	end
+	-- Drop the opaque default background so the screenshot shows.
+	fs = fs:gsub("bgcolor%[[^%]]*%]", "")
+	s, e = fs:find("size%[[^%]]*%]")
+	local theme = table.concat({
+		lp_theme.dialog_body(w, h),
+		"style_type[table;font_size=*1.0]",
+		"style_type[dropdown;textcolor=" .. lp_theme.C.title .. ";bgcolor=" ..
+			lp_theme.C.field .. ";border=false]",
+	}, "")
+	return fs:sub(1, e) .. theme .. fs:sub(e + 1)
+end
+
 --- Global style rules for the main menu formspec.
 function lp_theme.global_styles()
 	local t = lp_theme.tex

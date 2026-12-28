@@ -207,6 +207,86 @@ private:
 	std::string m_notice;
 	u64 m_notice_until = 0;
 
+	// LuaCraft: native Settings screen (model comes from the Lua bridge).
+	struct SetPage {
+		std::string id, title, section;
+	};
+	struct SetOpt {
+		std::string label, value;
+		bool active = false;
+	};
+	struct SetFlagOpt {
+		std::string name, label;
+		bool on = false;
+	};
+	struct SetLoginEntry {
+		int idx = 0;
+		std::string address, name;
+		int port = 30000;
+		int accounts = 1;
+		bool pending = false;
+	};
+	struct SetItem {
+		std::string kind, name, type, label, desc, value, default_text, action, text;
+		int idx = 0;
+		int selected = 1;
+		float min = 0.0f, max = 0.0f, step = 1.0f;
+		bool bool_value = false;
+		bool has_value = false;
+		bool primary = false;
+		std::vector<SetOpt> options;
+		std::vector<SetFlagOpt> possible;
+		std::string intro, note, toggle_label, unavailable_text, empty_text;
+		std::string confirm_text, delete_label, cancel_label;
+		bool remember = false;
+		bool available = false;
+		std::vector<SetLoginEntry> entries;
+	};
+	struct SetHit {
+		core::rect<s32> rect;
+		int type = 0; // 0 action, 1 field edit, 2 search edit
+		std::string action;
+		int idx = -1;
+	};
+	bool m_settings_open = false;
+	bool m_set_loaded = false;
+	std::string m_set_page, m_set_page_title, m_set_query;
+	std::vector<SetPage> m_set_pages;
+	std::vector<SetItem> m_set_items;
+	bool m_set_advanced = false;
+	bool m_set_technical = false;
+	float m_set_left_scroll = 0.0f;
+	float m_set_right_scroll = 0.0f;
+	float m_set_left_max = 0.0f;
+	float m_set_right_max = 0.0f;
+	std::vector<SetHit> m_set_hits;
+	core::rect<s32> m_set_left_rect;
+	core::rect<s32> m_set_content_rect;
+	core::rect<s32> m_set_search_rect;
+	int m_set_drag = 0; // 0 none, 1 left list, 2 right content
+	bool m_set_drag_moved = false;
+	s32 m_set_drag_start_y = 0;
+	float m_set_drag_start_scroll = 0.0f;
+	int m_set_edit_mode = 0; // 0 none, 1 search, 2 setting field
+	int m_set_edit_idx = -1;
+	std::string m_set_edit_value;
+	void openSettings();
+	void closeSettings();
+	void refreshSettings(const std::string &query = std::string(), bool use_query = false);
+	void settingsAction(const std::vector<std::pair<std::string, std::string>> &fields);
+	void settingsActionOne(const std::string &key, const std::string &value = "true");
+	void startSetEdit(int mode, int idx, const std::string &value);
+	void applySetEdit(const std::string &value);
+	bool handleSettingsKey(const SEvent &event);
+	bool handleSettingsPress(const core::position2d<s32> &pos, u64 now);
+	void drawSettings(video::IVideoDriver *driver, u64 now);
+	void setButton(video::IVideoDriver *driver, const core::rect<s32> &r,
+			const std::string &label, bool primary, bool hover, unsigned int px,
+			const core::rect<s32> *clip = nullptr);
+	void setFieldBox(video::IVideoDriver *driver, const core::rect<s32> &r,
+			const std::string &text, bool editing, const core::rect<s32> *clip = nullptr,
+			bool centered = false);
+
 	// Pointer drag state for list scrolling
 	bool m_drag_active = false;
 	bool m_drag_moved = false;

@@ -410,7 +410,7 @@ local function bridge_factory(tv_main)
 		return reply({})
 	end
 
-	local function open_settings()
+	local function open_classic_fallback()
 		-- Classic settings dialog with the LuaCraft style, opened above the
 		-- native menu.
 		local dlg = create_settings_dlg()
@@ -437,8 +437,30 @@ local function bridge_factory(tv_main)
 		})
 	end
 
+	local function settings_model(arg)
+		local api = rawget(_G, "lp_settings")
+		if not api then
+			return reply({ error = "unavailable" })
+		end
+		return reply(api.model(arg))
+	end
+
+	local function settings_action(arg)
+		local api = rawget(_G, "lp_settings")
+		if not api then
+			return reply({ error = "unavailable" })
+		end
+		local fields = arg.fields or {}
+		if fields.back then
+			fields.back = nil
+		end
+		return reply(api.action(fields))
+	end
+
 	local handlers = {
-		open_settings = open_settings,
+		open_settings = open_classic_fallback,
+		settings_model = settings_model,
+		settings_action = settings_action,
 		ui_state = ui_state,
 		online_list = function() return online_list() end,
 		online_refresh = function() serverlistmgr.sync(); return reply({}) end,

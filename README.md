@@ -44,8 +44,20 @@ The menu has five working screens: **Home**, **Multiplayer**,
   confirmation.
 - **Content & Mods**: installed games, mods and texture packs; enable,
   disable, move up/down, uninstall with confirmation; ContentDB browser.
-- **Settings**: shown over the native menu with the same theme. The native
-  menu stays alive in the background and returns when the dialog closes.
+- **Settings**: native C++ screen inside the same menu (drawn in
+  `GUILuantiPlusMenu`). The left sidebar lists the settings pages grouped by
+  section (In-game, Touch controls, Gamepad, Interface, Language, Saved
+  logins, then the Luanti pages); the right card shows one page at a time with
+  a heading, a search field, toggle buttons, minus/plus steppers, text fields,
+  chips and reset icons, plus the Advanced settings / Technical names
+  switches. The data comes from Lua through the bridge (`settings_model` and
+  `settings_action`), so the native screen and the in-game settings dialog
+  share one model (`lp_settings` in `builtin/common/settings/dlg_settings.lua`).
+- **In-game settings** (pause menu and classic fallback): rendered from the
+  same model with the monochrome LuaCraft theme, and classic Lua dialogs
+  (`builtin/fstk/dialog.lua`) now use the themed background and table styles
+  automatically. The in-game Change Password dialog and the touch layout
+  editor use the monochrome Irrlicht skin.
 - **Classic menu**: still available as a fallback and for all legacy
   functions; it uses the same monochrome theme.
 
@@ -249,6 +261,14 @@ Copy it to `dist/` (ignored by git) and attach it to the GitHub release.
 
 If `android/keystore.properties` is missing, the release build is unsigned.
 
+### Test APK from GitHub Actions
+
+The `android` workflow also builds an installable debug-signed arm64-v8a APK
+(`LuaCraft-test-arm64-v8a-debug.apk`) and uploads it as an artifact, next to
+the unsigned release APKs. Open the workflow run in the **Actions** tab of
+the repository and download the artifact from the **Artifacts** section.
+This test APK is not a public release.
+
 Check a release APK:
 
 ```bash
@@ -286,7 +306,7 @@ Main LuaCraft files:
 | `src/gui/lpShots.h`, `.cpp` | 65 screenshots: dynamic loading, 10-file cache, credits |
 | `src/gui/touchscreenlayout.h`, `.cpp`, `touchcontrols.h`, `.cpp` | Garud layout, scales, touch buttons, joystick, overflow |
 | `src/defaultsettings.cpp` | LuaCraft defaults (`luantiplus_native_menu`, `doubletap_jump`, touch delays) |
-| `builtin/mainmenu/luantiplus_theme.lua`, `dlg_settings.lua`, `lp_logins.lua` | Theme, settings dialog, saved logins |
+| `builtin/mainmenu/luantiplus_theme.lua`, `dlg_settings.lua`, `lp_logins.lua` | Theme, settings model/dialog, saved logins |
 | `android/build.gradle` | Luanti 5.18.1 engine version and LuaCraft app version (`appVersionName`, `appVersionCode`) |
 | `android/app/build.gradle` | Android app config, signing, assets and translations |
 | `android/app/src/main/java/net/minetest/minetest/GameActivity.java` | Android integration, encrypted login vault, in-app updater |

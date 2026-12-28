@@ -14,6 +14,7 @@
 #include "IGUIButton.h"
 #include "IGUIFont.h"
 #include "IGUIImage.h"
+#include "IGUISkin.h"
 #include "IGUIStaticText.h"
 #include <IGUIElement.h>
 #include <IGUIEnvironment.h>
@@ -236,9 +237,23 @@ void GUITouchscreenLayout::drawMenu()
 {
 	video::IVideoDriver *driver = Environment->getVideoDriver();
 
-	video::SColor bgcolor(140, 0, 0, 0);
-	video::SColor selection_color(255, 128, 128, 128);
-	video::SColor error_color(255, 255, 0, 0);
+	// LuaCraft: monochrome skin for the native editor widgets.
+	if (gui::IGUISkin *skin = Environment->getSkin()) {
+		skin->setColor(gui::EGDC_BUTTON_TEXT, video::SColor(255, 235, 235, 235));
+		skin->setColor(gui::EGDC_3D_FACE, video::SColor(255, 24, 24, 24));
+		skin->setColor(gui::EGDC_3D_SHADOW, video::SColor(255, 12, 12, 12));
+		skin->setColor(gui::EGDC_3D_HIGH_LIGHT, video::SColor(255, 64, 64, 64));
+		skin->setColor(gui::EGDC_3D_DARK_SHADOW, video::SColor(255, 8, 8, 8));
+		skin->setColor(gui::EGDC_3D_LIGHT, video::SColor(255, 40, 40, 40));
+		skin->setColor(gui::EGDC_WINDOW, video::SColor(255, 18, 18, 18));
+		skin->setColor(gui::EGDC_WINDOW_SYMBOL, video::SColor(255, 230, 230, 230));
+		skin->setColor(gui::EGDC_HIGH_LIGHT, video::SColor(255, 64, 64, 64));
+		skin->setColor(gui::EGDC_HIGH_LIGHT_TEXT, video::SColor(255, 255, 255, 255));
+	}
+
+	video::SColor bgcolor(200, 5, 5, 5);
+	video::SColor selection_color(90, 255, 255, 255);
+	video::SColor error_color(200, 255, 255, 255);
 
 	driver->draw2DRectangle(bgcolor, AbsoluteRect, &AbsoluteClippingRect);
 
