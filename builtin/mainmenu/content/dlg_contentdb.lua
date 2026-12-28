@@ -379,8 +379,10 @@ local function get_formspec(dlgdata)
 				lp.tex("button_hover_semitrans.png") .. ";bgimg_pressed=" ..
 				lp.tex("button_press_semitrans.png") .. "]")
 				or ("style[view_" .. i .. ";border=false]" ..
-				"style[view_" .. i .. ":hovered;bgimg=" .. core.formspec_escape(defaulttexturedir .. "button_hover_semitrans.png") .. "]" ..
-				"style[view_" .. i .. ":pressed;bgimg=" .. core.formspec_escape(defaulttexturedir .. "button_press_semitrans.png") .. "]")),
+				"style[view_" .. i .. ":hovered;bgimg=" ..
+				core.formspec_escape(defaulttexturedir .. "button_hover_semitrans.png") .. "]" ..
+				"style[view_" .. i .. ":pressed;bgimg=" ..
+				core.formspec_escape(defaulttexturedir .. "button_press_semitrans.png") .. "]")),
 			"button[0,0;", cell_w, ",", cell_h, ";view_", i, ";]",
 		})
 

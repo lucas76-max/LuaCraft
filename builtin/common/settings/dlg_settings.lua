@@ -122,7 +122,9 @@ local function load()
 		content = {
 			{
 				id = "__ingame",
-				query_text = "in-game en jeu quick settings viewing range distance de vue sensitivity sensibilite debug fps autojump double tap",
+				query_text = "in-game en jeu quick settings viewing range " ..
+					"distance de vue sensitivity sensibilite debug fps " ..
+					"autojump double tap",
 				get_formspec = function(self, avail_w)
 					return "label[0,0;" .. fgettext("In-game") .. "]", 0.4
 				end,
@@ -148,7 +150,9 @@ local function load()
 		content = {
 			{
 				id = "__touch",
-				query_text = "touch controls commandes tactiles layout disposition button size taille boutons opacity transparence joystick touchscreen tactile",
+				query_text = "touch controls commandes tactiles layout " ..
+					"disposition button size taille boutons opacity " ..
+					"transparence joystick touchscreen tactile",
 				get_formspec = function(self, avail_w)
 					return "label[0,0;" .. fgettext("Touch controls") .. "]", 0.4
 				end,

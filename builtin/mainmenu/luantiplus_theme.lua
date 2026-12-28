@@ -418,13 +418,15 @@ function lp_theme.style_formspec(fs)
 	if not w or not h or w <= 0 or h <= 0 then
 		return fs
 	end
-	local s, e = fs:find("size%[[^%]]*%]")
-	if not s then
+	if not fs:find("size%[[^%]]*%]") then
 		return fs
 	end
 	-- Drop the opaque default background so the screenshot shows.
 	fs = fs:gsub("bgcolor%[[^%]]*%]", "")
-	s, e = fs:find("size%[[^%]]*%]")
+	local _, e = fs:find("size%[[^%]]*%]")
+	if not e then
+		return fs
+	end
 	local theme = table.concat({
 		lp_theme.dialog_body(w, h),
 		"style_type[table;font_size=*1.0]",

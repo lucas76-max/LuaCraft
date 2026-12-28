@@ -225,10 +225,9 @@ local function get_formspec(tabview, name, tabdata)
 		end
 		local host_allowed = disabled_settings["enable_server"] == nil
 		if host_allowed then
-			add("checkbox[7.96," .. y .. ";cb_server;" .. fgettext("Host Server") .. ";" ..
-				dump(core.settings:get_bool("enable_server")) .. "]")
-			y = y + ystep
-		end
+							add("checkbox[7.96," .. y .. ";cb_server;" .. fgettext("Host Server") .. ";" ..
+					dump(core.settings:get_bool("enable_server")) .. "]")
+			end
 
 		local host = host_allowed and core.settings:get_bool("enable_server")
 		if host then

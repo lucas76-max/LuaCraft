@@ -132,7 +132,11 @@ return {
 			table.insert(hypertext, line)
 		end
 		table.insert_all(hypertext, {
-			"<gray>", fgettext_ne("12 of the 65 screenshots are bundled in the app; the other 53 are downloaded on demand from Wikimedia Commons and kept in a temporary cache (10 files max). Their credit is shown on screen while the image is displayed."), "\n</gray>\n",
+			"<gray>", fgettext_ne("12 of the 65 screenshots are bundled in the " ..
+				"app; the other 53 are downloaded on demand from Wikimedia " ..
+				"Commons and kept in a temporary cache (10 files max). " ..
+				"Their credit is shown on screen while the image is displayed."),
+			"\n</gray>\n",
 		})
 
 		table.insert_all(hypertext, {

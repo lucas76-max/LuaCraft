@@ -207,9 +207,8 @@ local function get_formspec(tabview, name, tabdata)
 			title_and_name = title_and_name .. "\n" .. selected_pkg.name
 		end
 
-		if selected_pkg.is_modpack then
-			-- The Rename button is added with the other actions below.
-		elseif selected_pkg.type == "mod" then
+		-- For modpacks the Rename button is added with the other actions below.
+		if not selected_pkg.is_modpack and selected_pkg.type == "mod" then
 			-- Show dependencies for mods
 			desc = desc .. "\n\n"
 			local toadd_hard = table.concat(info.depends or {}, "\n")

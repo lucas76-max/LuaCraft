@@ -146,14 +146,17 @@ local function get_formspec(data)
 		formspec[#formspec + 1] = core.formspec_escape(defaulttexturedir)
 		formspec[#formspec + 1] = "cdb_downloading.png;3;400;]"
 	elseif package.queued then
-		formspec[#formspec + 1] = lp and ("style[queued;border=false;bgimg=" .. lp.tex("lp_blank.png") .. "]") or "style[queued;border=false]"
+		formspec[#formspec + 1] = lp and
+			("style[queued;border=false;bgimg=" .. lp.tex("lp_blank.png") .. "]") or
+			"style[queued;border=false]"
 		formspec[#formspec + 1] = "image_button[5,0;1,1;" .. core.formspec_escape(defaulttexturedir)
 		formspec[#formspec + 1] = "cdb_queued.png;queued;]"
 	elseif not package.path then
 		-- TRANSLATORS: $1 = download size
 		local label = info and fgettext("Install [$1]", info.download_size) or
 			fgettext("Install")
-		formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or "style[install;bgcolor=#F2F2F2;textcolor=#050505]"
+		formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or
+			"style[install;bgcolor=#F2F2F2;textcolor=#050505]"
 		formspec[#formspec + 1] = "button["
 		formspec[#formspec + 1] = right_button_rect
 		formspec[#formspec + 1] =";install;"
@@ -162,7 +165,8 @@ local function get_formspec(data)
 	else
 		if package.installed_release < package.release then
 			-- The install_ action also handles updating
-			formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or "style[install;bgcolor=#3A3A3A;textcolor=#FFFFFF]"
+			formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or
+				"style[install;bgcolor=#3A3A3A;textcolor=#FFFFFF]"
 			formspec[#formspec + 1] = "button["
 			formspec[#formspec + 1] = left_button_rect
 			formspec[#formspec + 1] = ";install;"
@@ -170,7 +174,8 @@ local function get_formspec(data)
 			formspec[#formspec + 1] = "]"
 		end
 
-		formspec[#formspec + 1] = lp and lp.btn_style("uninstall", "ghost") or "style[uninstall;bgcolor=#262626;textcolor=#FFFFFF]"
+		formspec[#formspec + 1] = lp and lp.btn_style("uninstall", "ghost") or
+			"style[uninstall;bgcolor=#262626;textcolor=#FFFFFF]"
 		formspec[#formspec + 1] = "button["
 		formspec[#formspec + 1] = right_button_rect
 		formspec[#formspec + 1] = ";uninstall;"
