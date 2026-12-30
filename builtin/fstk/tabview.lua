@@ -29,7 +29,7 @@ local function add_tab(self,tab)
 		event_handler = tab.cbf_events,
 		get_formspec = tab.cbf_formspec,
 		tabsize = tab.tabsize,
-		formspec_version = tab.formspec_version or 3,
+		formspec_version = tab.formspec_version or 6,
 		on_change = tab.on_change,
 		tabdata = {},
 	}
@@ -56,38 +56,65 @@ end
 
 local function get_sidebar_formspec(self, tab, content)
 	local lp = lp_theme
+	local C = lp.C
+	local bg = lp.bg_entry()
 	local out = {
-		string.format("formspec_version[3]size[%.2f,%.2f]anchor[0.5,0.5]",
+		string.format("formspec_version[6]size[%.2f,%.2f,false]anchor[0.5,0.5]",
 			lp.W, lp.H),
-		"bgcolor[#000000;true]",
-		lp.label(lp.TITLE_X, 0.42, "LuaCraft"),
-		lp.label(lp.TITLE_X, 0.92, "ANDROID CLIENT"),
+		"bgcolor[" .. C.bg .. ";true]",
+		lp.global_styles(),
+		-- Full-bleed background screenshot (grayscale) with a dark veil.
+		"image[0,0;" .. lp.n(lp.W) .. "," .. lp.n(lp.H) .. ";" ..
+			lp.esc(defaulttexturedir .. bg.file) .. "]",
+		"box[0,0;" .. lp.n(lp.W) .. "," .. lp.n(lp.H) .. ";#050505A6]",
+		-- Extra shade behind the section titles, no frame or box.
+		"box[0,0;" .. lp.n(lp.SIDEBAR_W) .. "," .. lp.n(lp.H) .. ";#05050559]",
+		-- Brand
+		"image[0.36,0.46;0.74,0.74;" .. lp.tex("lp_logo.png") .. "]",
+		lp.label(1.22, 0.42, "LuaCraft",
+			{ size = "*1.7", bold = true, color = C.title }),
+		lp.label(1.24, 1.0, "ANDROID CLIENT",
+			{ size = "*0.56", bold = true, color = "#B0B0B0" }),
 	}
 
-	-- Section buttons.
+	-- Independent section titles, pushed to the left edge.
 	for i, t in ipairs(self.tablist) do
 		local y = lp.TITLE_Y + (i - 1) * lp.TITLE_STEP
+		local active = (i == self.last_tab_index)
 		local btn_name = self.name .. "_nav_" .. t.name
 		local caption = get_tab_caption(self, t)
-		local tw = math.min(4.1, #caption * 0.22 + 0.30)
+		local tw = math.min(4.1, #caption * 0.185 * lp.TITLE_FS + 0.28)
+		if active then
+			out[#out + 1] = "box[" .. lp.rect(lp.TITLE_X - 0.02, y + 0.14, 0.055, 0.52) ..
+				";" .. C.accent .. "]"
+		end
+		out[#out + 1] = lp.btn_style(btn_name, active and "title_active" or "title",
+			";font_size=*" .. lp.TITLE_FS)
 		out[#out + 1] = string.format("button[%s;%s;%s]",
-			lp.rect(lp.TITLE_X, y, tw, 0.8), btn_name, lp.esc(caption))
+			lp.rect(lp.TITLE_X + 0.14, y, tw, 0.8), btn_name, lp.esc(caption))
 	end
 
 	-- Settings button and version footer
 	if self.end_button then
 		local eb = self.end_button
+		out[#out + 1] = lp.btn_style(eb.name, "ghost")
+		out[#out + 1] = "tooltip[" .. eb.name .. ";" .. lp.esc(eb.label) .. "]"
 		out[#out + 1] = string.format("button[%s;%s;%s]",
-			lp.rect(lp.TITLE_X, 8.78, 2.3, 0.66), eb.name, lp.esc(eb.label))
+			lp.rect(lp.TITLE_X + 0.1, 8.78, 2.3, 0.66), eb.name, lp.esc(eb.label))
 	end
 	local version = core.get_version()
-	out[#out + 1] = lp.label(lp.TITLE_X, 9.66,
-		"LuaCraft 0.1  -  Luanti " .. (version.string or ""))
+	out[#out + 1] = lp.label(lp.TITLE_X + 0.12, 9.66,
+		"LuaCraft 0.1  -  Luanti " .. (version.string or ""),
+		{ size = "*0.62", color = "#8A8A8A" })
+	out[#out + 1] = lp.label(lp.TITLE_X + 0.12, 10.0, "Background: " .. bg.title,
+		{ size = "*0.56", color = "#6E6E6E" })
 
-	-- Content area.
+	-- Content area (flat, no outer card)
 	out[#out + 1] = "container[" .. lp.n(lp.CONTENT_X) .. "," .. lp.n(lp.CONTENT_Y) .. "]"
 	out[#out + 1] = content
 	out[#out + 1] = "container_end[]"
+	-- Fade overlay drawn on top while switching sections.
+	out[#out + 1] = lp.fade_overlay()
 
 	return table.concat(out)
 end
@@ -121,7 +148,9 @@ local function get_formspec(self)
 		local anchor_pos = TABHEADER_H + orig_tsize.height / 2
 		prepend = prepend .. ("anchor[0.5,%f]"):format(anchor_pos / tsize.height)
 
-		prepend = "formspec_version[3]" .. prepend
+		if tab.formspec_version then
+			prepend = ("formspec_version[%d]"):format(tab.formspec_version) .. prepend
+		end
 	end
 
 	local end_button_size = 0.75
@@ -132,18 +161,21 @@ local function get_formspec(self)
 	end
 
 	local formspec = (prepend or "")
-	formspec = formspec .. ("bgcolor[#000000;true]container[0,%f]"):format(TABHEADER_H)
+	formspec = formspec .. ("bgcolor[;neither]container[0,%f]box[0,0;%f,%f;#0000008C]"):format(
+			TABHEADER_H, orig_tsize.width, orig_tsize.height)
 	formspec = formspec .. self:tab_header(tab_header_size) .. content
 
 	if self.end_button then
 		formspec = formspec ..
-				("button[%f,%f;%f,%f;%s;%s]"):format(
-						self.width - 2.5,
-						-tab_header_size.height + 0.1,
-						2.5,
+				("style[%s;noclip=true;border=false]"):format(self.end_button.name) ..
+				("tooltip[%s;%s]"):format(self.end_button.name, self.end_button.label) ..
+				("image_button[%f,%f;%f,%f;%s;%s;]"):format(
+						self.width - end_button_size,
+						(-tab_header_size.height - end_button_size) / 2,
 						end_button_size,
-						self.end_button.name,
-						core.formspec_escape(self.end_button.label))
+						end_button_size,
+						core.formspec_escape(self.end_button.icon),
+						self.end_button.name)
 	end
 
 	formspec = formspec .. "container_end[]"

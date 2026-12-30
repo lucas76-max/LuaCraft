@@ -13,7 +13,7 @@ local function register_formspec(dialogdata)
 	end
 
 	local retval = {
-		"formspec_version[3]",
+		"formspec_version[4]",
 		"size[8,", tostring(buttons_y + 1.175), "]",
 		"set_focus[", (dialogdata.name ~= "" and "password" or "name"), "]",
 		"label[0.375,0.8;", title, "]",
@@ -25,7 +25,7 @@ local function register_formspec(dialogdata)
 
 	if dialogdata.error then
 		table.insert_all(retval, {
-			"box[0.375,", tostring(buttons_y - 0.9), ";7.25,0.6;#000000]",
+			"box[0.375,", tostring(buttons_y - 0.9), ";7.25,0.6;darkred]",
 			"label[0.625,", tostring(buttons_y - 0.6), ";", core.formspec_escape(dialogdata.error), "]",
 		})
 	end

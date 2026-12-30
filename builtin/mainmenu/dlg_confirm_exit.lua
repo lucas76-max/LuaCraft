@@ -6,9 +6,10 @@
 local function exit_dialog_formspec()
 	local show_dialog = core.settings:get_bool("enable_esc_dialog", true)
 	local formspec = {
-		"formspec_version[3]" ..
+		"formspec_version[10]" ..
 		"size[10,3.6]" ..
-		"bgcolor[#000000;true]" ..
+		"style_type[label;font=bold]" ..
+		"style[btn_quit_confirm_yes;bgcolor=#F2F2F2;textcolor=#050505]" ..
 		"label[0.5,0.5;" .. fgettext("Are you sure you want to quit?") .. "]" ..
 		"checkbox[0.5,1.4;cb_show_dialog;" .. fgettext("Always show this dialog.") .. ";" .. tostring(show_dialog) .. "]" ..
 		"button[0.5,2.3;3,0.8;btn_quit_confirm_cancel;" .. fgettext("Cancel") .. "]" ..

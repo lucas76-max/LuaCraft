@@ -86,6 +86,10 @@ local function find_selected_server()
 	end
 end
 
+local function server_icon_button(x, y, tex_name, btn_name, tooltip)
+	return lp_theme.icon_button(btn_name, x, y, 0.4, tex_name, tooltip)
+end
+
 local function get_formspec(tabview, name, tabdata)
 	-- Update the cached supported proto info,
 	-- it may have changed after a change by the settings menu.
@@ -96,6 +100,7 @@ local function get_formspec(tabview, name, tabdata)
 	end
 
 	local lp = lp_theme
+	local C = lp.C
 	local t = defaulttexturedir
 	local fs = {}
 	local function add(s)
@@ -106,22 +111,41 @@ local function get_formspec(tabview, name, tabdata)
 		fgettext("Join public servers or connect directly by address.")))
 
 	----------------------------------------------------------------------------
-	-- Left: server browser
+	-- Left card: server browser
 	----------------------------------------------------------------------------
+	add(lp.bg(0, lp.CARD_Y, 7.72, lp.CARD_H, "card"))
 	add(lp.micro(0.3, 1.74, fgettext("Search servers")))
 
 	-- Search field
-	add("field[0.3,2.0;5.4,0.58;te_search;;" .. lp.esc(tabdata.search_for) .. "]")
+	add("background9[" .. lp.rect(0.28, 1.98, 5.5, 0.58) .. ";" ..
+		lp.tex("lp_field.png") .. ";false;12]")
+	add("field[0.44,2.05;5.18,0.44;te_search;;" .. lp.esc(tabdata.search_for) .. "]")
+	add("tooltip[te_search;" .. lp.esc(table.concat({
+		fgettext("Possible filters"),
+		"game:<name>",
+		"mod:<name>",
+		"player:<name>",
+		"sort:[-](name|relevance|players|mods|uptime|ping|lag)",
+	}, "\n")) .. "]")
 	add("field_enter_after_edit[te_search;true]")
 
-	-- Search / clear / refresh buttons
-	add("button[5.8,2.0;1.0,0.58;btn_mp_search;" .. fgettext("Search") .. "]")
-	add("button[6.85,2.0;0.8,0.58;btn_mp_clear;" .. fgettext("Clear") .. "]")
-	add("button[7.7,2.0;1.2,0.58;btn_mp_refresh;" .. fgettext("Refresh") .. "]")
+	-- Search / clear / refresh icon buttons
+	add(lp.icon_button_style("btn_mp_search,btn_mp_clear,btn_mp_refresh", 2))
+	add("image_button[" .. lp.rect(5.9, 2.0, 0.54, 0.54) .. ";" ..
+		lp.esc(t .. "lp_icon_search.png") .. ";btn_mp_search;]")
+	add("image_button[" .. lp.rect(6.42, 2.0, 0.54, 0.54) .. ";" ..
+		lp.esc(t .. "lp_icon_close.png") .. ";btn_mp_clear;]")
+	add("image_button[" .. lp.rect(6.94, 2.0, 0.54, 0.54) .. ";" ..
+		lp.esc(t .. "lp_icon_refresh.png") .. ";btn_mp_refresh;]")
+	add("tooltip[btn_mp_search;" .. fgettext("Search") .. "]")
+	add("tooltip[btn_mp_clear;" .. fgettext("Clear") .. "]")
+	-- TRANSLATORS: As in 'reload'/'check again'
+	add("tooltip[btn_mp_refresh;" .. fgettext("Refresh") .. "]")
 
 	-- Server table
-	add("tableoptions[background=#000000;border=false;highlight=#333333;" ..
-		"highlight_text=#FFFFFF;color=#FFFFFF]")
+	add("style_type[table;font_size=*0.92]")
+	add("tableoptions[background=#0D0D0D;border=false;highlight=#1F1F1F;" ..
+		"highlight_text=#FFFFFF;color=#CFCFCF]")
 	add("tablecolumns[" ..
 		-- TRANSLATORS: Also known as "latency"
 		"image,tooltip=" .. fgettext("Ping") .. "," ..
@@ -154,8 +178,8 @@ local function get_formspec(tabview, name, tabdata)
 
 	local dividers = {
 		fav = "5,#FFFFFF," .. fgettext("Favorites") .. ",,,0,0,,",
-		public = "6,#FFFFFF," .. fgettext("Public Servers") .. ",,,0,0,,",
-		incompatible = "7,#FFFFFF," .. fgettext("Incompatible Servers") .. ",,,0,0,,"
+		public = "6,#BDBDBD," .. fgettext("Public Servers") .. ",,,0,0,,",
+		incompatible = "7,#777777," .. fgettext("Incompatible Servers") .. ",,,0,0,,"
 	}
 	local order = {"fav", "public", "incompatible"}
 
@@ -188,13 +212,16 @@ local function get_formspec(tabview, name, tabdata)
 	add("table[0.28,2.7;7.16,5.04;servers;" .. table.concat(rows, ",") ..
 			";" .. selected_row_idx .. "]")
 	if #rows == 0 then
-		add(lp.label(1.0, 4.9, fgettext("No servers found.")))
+		add(lp.label(1.0, 4.9, fgettext("No servers found."),
+			{ w = 5.6, h = 0.7, align = "center", size = "*1.0", color = C.muted }))
 	end
 
 	----------------------------------------------------------------------------
-	-- Right: direct connect + selected server details
+	-- Right card: direct connect + selected server details
 	----------------------------------------------------------------------------
-	add(lp.label(8.3, 1.72, fgettext("Direct connect")))
+	add(lp.bg(8.02, lp.CARD_Y, 4.66, lp.CARD_H, "card"))
+	add(lp.label(8.3, 1.72, fgettext("Direct connect"),
+		{ size = "*1.12", bold = true, color = C.title }))
 
 	-- Address / port
 	add(lp.field(8.28, 2.42, 2.98, "te_address", fgettext("Address"),
@@ -220,8 +247,10 @@ local function get_formspec(tabview, name, tabdata)
 
 	-- Login / register
 	local login_y = 5.0
+	add(lp.btn_style("btn_mp_login", "primary"))
 	if core.settings:get_bool("enable_split_login_register") then
 		-- TRANSLATORS: Register an account on a server
+		add(lp.btn_style("btn_mp_register", "ghost", ";font_size=*0.96"))
 		add("button[" .. lp.rect(8.28, login_y, 1.98, 0.58) .. ";btn_mp_register;" ..
 			fgettext("Register") .. "]")
 		add("button[" .. lp.rect(10.4, login_y, 1.98, 0.58) .. ";btn_mp_login;" ..
@@ -231,45 +260,69 @@ local function get_formspec(tabview, name, tabdata)
 			fgettext("Login") .. "]")
 	end
 
-	-- Selected server details
+	-- Selected server details heading + icon actions
+	add(lp.line(8.28, 5.82, 4.1, C.line_soft))
 	add(lp.micro(8.3, 5.94, fgettext("Description")))
 
 	if selected_server then
-		local action_x = 8.28
 		if selected_server.url then
-			add("button[" .. lp.rect(action_x, 6.2, 1.6, 0.5) ..
-				";btn_server_url;" .. fgettext("Website") .. "]")
-			action_x = action_x + 1.7
+			add(server_icon_button(10.64, 5.9, "lp_icon_globe.png", "btn_server_url",
+				fgettext("Open server website")))
+		else
+			add("image[" .. lp.rect(10.69, 5.95, 0.3, 0.3) .. ";" ..
+				lp.esc(t .. "lp_icon_web_off.png") .. "]")
 		end
 
 		local mods = selected_server.mods
 		if mods and #mods > 0 then
-			add("button[" .. lp.rect(action_x, 6.2, 1.6, 0.5) ..
-				";btn_view_mods;" .. fgettext("Mods") .. "]")
-			action_x = action_x + 1.7
+			local tooltip = ""
+			if selected_server.gameid then
+				tooltip = fgettext("Game: $1", selected_server.gameid) .. "\n"
+			end
+			tooltip = tooltip .. fgettext("Number of mods: $1", #mods)
+			add(server_icon_button(11.08, 5.9, "lp_icon_mods.png", "btn_view_mods", tooltip))
+		else
+			add("image[" .. lp.rect(11.13, 5.95, 0.3, 0.3) .. ";" ..
+				lp.esc(t .. "lp_icon_mods_off.png") .. "]")
 		end
 
 		local clients_list = selected_server.clients_list
-		if clients_list and #clients_list > 0 then
-			add("button[" .. lp.rect(action_x, 6.2, 1.6, 0.5) ..
-				";btn_view_clients;" .. fgettext("Players") .. "]")
-			action_x = action_x + 1.7
+		local can_view_clients_list = clients_list and #clients_list > 0
+		if can_view_clients_list then
+			table.sort(clients_list, function(a, b)
+				return a:lower() < b:lower()
+			end)
+			local max_clients = 5
+			local tooltip
+			if #clients_list > max_clients then
+				tooltip = fgettext("Players:\n$1",
+					table.concat(clients_list, "\n", 1, max_clients)) .. "\n..."
+			else
+				tooltip = fgettext("Players:\n$1", table.concat(clients_list, "\n"))
+			end
+			add(server_icon_button(11.52, 5.9, "lp_icon_players.png", "btn_view_clients", tooltip))
+		else
+			add("image[" .. lp.rect(11.57, 5.95, 0.3, 0.3) .. ";" ..
+				lp.esc(t .. "lp_icon_players_off.png") .. "]")
 		end
 
 		if is_selected_fav() then
-			add("button[" .. lp.rect(action_x, 6.2, 1.6, 0.5) ..
-				";btn_delete_favorite;" .. fgettext("Remove favorite") .. "]")
+			add(server_icon_button(11.96, 5.9, "lp_icon_star.png",
+				"btn_delete_favorite", fgettext("Remove favorite")))
 		else
-			add("button[" .. lp.rect(action_x, 6.2, 1.6, 0.5) ..
-				";btn_add_favorite;" .. fgettext("Add favorite") .. "]")
+			add(server_icon_button(11.96, 5.9, "lp_icon_star_outline.png",
+				"btn_add_favorite", fgettext("Add favorite")))
 		end
 	end
 
+	add(lp.bg(8.28, 6.3, 4.14, 1.46, "dark"))
 	if selected_server and selected_server.description then
-		add("textarea[8.28,6.8;4.1,1.4;;;" ..
+		add("style_type[textarea;valign=top;font_size=*0.88;textcolor=#B8B8B8]")
+		add("textarea[8.42,6.38;3.86,1.3;;;" ..
 			lp.esc(selected_server.description) .. "]")
 	else
-		add(lp.label(8.3, 6.8, fgettext("Select a server to see its details.")))
+		add(lp.label(8.42, 6.75, fgettext("Select a server to see its details."),
+			{ w = 3.86, h = 0.6, align = "center", size = "*0.90", color = C.faint }))
 	end
 
 	return table.concat(fs)
@@ -535,12 +588,7 @@ local function main_button_handler(tabview, fields, name, tabdata)
 	end
 
 	if fields.btn_server_url then
-		local url = find_selected_server().url
-		if core.open_url_dialog then
-			core.open_url_dialog(url)
-		elseif core.open_url then
-			core.open_url(url)
-		end
+		core.open_url_dialog(find_selected_server().url)
 		return true
 	end
 

@@ -6,19 +6,18 @@
 local doc_url = "https://docs.luanti.org/for-players/controls/"
 
 local function get_formspec(dialogdata)
-	local text = table.concat({
-		hgettext("Keybindings changed"),
+	local markup = table.concat({
+		"<big>" .. hgettext("Keybindings changed") .. "</big>",
 		hgettext("The input handling system was reworked in Luanti 5.12.0."),
 		hgettext("As a result, your keybindings may have been changed."),
 		hgettext("Check out the key settings or refer to the documentation:"),
-		doc_url,
+		("<action name='doc_url'><style color='cyan' hovercolor='orangered'>%s</style></action>"):format(doc_url),
 	}, "\n")
 
 	return table.concat({
-		"formspec_version[3]",
+		"formspec_version[6]",
 		"size[12,7]",
-		"bgcolor[#000000;true]",
-		"textarea[0.5,0.5;11,4.7;;;", core.formspec_escape(text), "]",
+		"hypertext[0.5,0.5;11,4.7;text;", core.formspec_escape(markup), "]",
 		"container[0.5,5.7]",
 		"button[0,0;4,0.8;dismiss;", fgettext("Close"), "]",
 		"button[4.5,0;6.5,0.8;reconfigure;", fgettext("Open settings"), "]",
@@ -49,7 +48,7 @@ local function buttonhandler(this, fields)
 		return true
 	end
 
-	if fields.doc_url then
+	if fields.text == "action:doc_url" then
 		core.open_url(doc_url)
 	end
 end

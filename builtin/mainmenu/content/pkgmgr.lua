@@ -447,7 +447,7 @@ function pkgmgr.get_dependencies(path)
 		return {}, {}
 	end
 
-	local info = (core.get_content_info and core.get_content_info(path)) or {}
+	local info = core.get_content_info(path)
 	return info.depends or {}, info.optional_depends or {}
 end
 
@@ -914,9 +914,6 @@ end
 
 --------------------------------------------------------------------------------
 function pkgmgr.update_translations(list)
-	if not core.get_content_info then
-		return
-	end
 	for _, item in ipairs(list) do
 		local info = core.get_content_info(item.path)
 		assert(info.path)
@@ -954,8 +951,7 @@ function pkgmgr.get_contentdb_id(content)
 	-- Therefore, we consider any installation of MTG that is not versioned,
 	-- has not been cloned from Git, and is not system-wide to be updatable.
 	if content.type == "game" and content.id == "minetest" and content.release == 0 and
-			not core.is_dir(content.path .. "/.git") and
-			(not core.may_modify_path or core.may_modify_path(content.path)) then
+			not core.is_dir(content.path .. "/.git") and core.may_modify_path(content.path) then
 		return "minetest/minetest"
 	end
 

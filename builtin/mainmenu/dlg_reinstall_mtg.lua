@@ -53,19 +53,19 @@ function check_reinstall_mtg(parent)
 end
 
 local function get_formspec(dialogdata)
-	local text = table.concat({
-		hgettext("Minetest Game is no longer installed by default"), "\n\n",
+	local markup = table.concat({
+		"<big>", hgettext("Minetest Game is no longer installed by default"), "</big>\n",
 		hgettext("For a long time, Luanti shipped with a default game called \"Minetest Game\". " ..
-				"Since version 5.8.0, Luanti ships without a default game."), "\n\n",
+				"Since version 5.8.0, Luanti ships without a default game."), "\n",
 		hgettext("If you want to continue playing in your Minetest Game worlds, you need to reinstall Minetest Game."),
 	})
 
 	return table.concat({
-		"formspec_version[3]",
+		"formspec_version[6]",
 		"size[12.8,7]",
-		"bgcolor[#000000;true]",
-		"textarea[0.375,0.375;12.05,5.2;;;", core.formspec_escape(text), "]",
+		"hypertext[0.375,0.375;12.05,5.2;text;", core.formspec_escape(markup), "]",
 		"container[0.375,5.825]",
+		"style[dismiss;bgcolor=#F2F2F2;textcolor=#050505]",
 		-- TRANSLATORS: Dismiss a dialog window/message
 		"button[0,0;4,0.8;dismiss;", fgettext("Dismiss"), "]",
 		"button[4.25,0;8,0.8;reinstall;", fgettext("Reinstall Minetest Game"), "]",

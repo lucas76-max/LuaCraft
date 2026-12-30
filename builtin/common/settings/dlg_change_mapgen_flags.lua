@@ -168,7 +168,7 @@ local function get_formspec(dialogdata)
 			h = 0.5
 		}
 		formspec = formspec ..
-			create_textfield(error_box, "", dialogdata.error_message, "#000000")
+			create_textfield(error_box, "", dialogdata.error_message, "#600")
 		description_height = description_height - 0.75
 	end
 

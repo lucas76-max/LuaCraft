@@ -139,11 +139,14 @@ local function get_formspec(tabview, name, tabdata)
 
 	-- Point the player to ContentDB when no games are found
 	if #pkgmgr.games == 0 then
-		local text = fgettext("Luanti is a game-creation platform that allows you to play many different games.") ..
-			"\n" .. fgettext("Luanti doesn't come with a game by default.") .. " " ..
-			fgettext("You need to install a game before you can create a world.")
+		local hypertext = "<global valign=middle halign=center size=18>" ..
+				fgettext_ne("Luanti is a game-creation platform that allows you to play many different games.") .. "\n" ..
+				fgettext_ne("Luanti doesn't come with a game by default.") .. " " ..
+				fgettext_ne("You need to install a game before you can create a world.")
 
-		add(lp.label(0.6, 2.3, text))
+		add(lp.bg(0, lp.CARD_Y, 12.68, lp.CARD_H, "card"))
+		add("hypertext[0.6,2.3;11.48,2.2;ht;" .. lp.esc(hypertext) .. "]")
+		add(lp.btn_style("game_open_cdb", "primary"))
 		add("button[" .. lp.rect(3.97, 4.9, 4.74, 0.72) .. ";game_open_cdb;" ..
 			fgettext("Install a game") .. "]")
 		return table.concat(fs)
@@ -171,6 +174,7 @@ local function get_formspec(tabview, name, tabdata)
 	add(lp.bg(0, lp.CARD_Y, 7.28, lp.CARD_H, "card"))
 	add(lp.micro(0.3, 1.74, fgettext("Select World:")))
 
+	add("style_type[textlist;font_size=*0.95]")
 	add("textlist[0.28,2.02;6.72,4.78;sp_worlds;" .. menu_render_worldlist() ..
 			";" .. index .. "]")
 

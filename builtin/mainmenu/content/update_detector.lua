@@ -122,7 +122,7 @@ function update_detector.get_all()
 
 		-- Do not consider content that we cannot modify to be out-of-date.
 		-- This would be technically correct but confusing for the user.
-		if cdb_id and (not core.may_modify_path or core.may_modify_path(content.path)) then
+		if cdb_id and core.may_modify_path(content.path) then
 			-- The backend will account for aliases in `latest_releases`
 			local latest_release = latest_releases[cdb_id]
 			if not latest_release and content.type == "game" then

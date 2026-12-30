@@ -36,13 +36,13 @@ local function version_info_formspec(data)
 	local fs = {
 		"formspec_version[3]",
 		"size[12.8,7]",
-		"bgcolor[#000000;true]",
+		"style_type[label;textcolor=#0E0]",
 		"label[0.5,0.8;", title, "]",
 		"textarea[0.4,1.6;12,3.4;;;", message, "]",
 		"container[0.4,5.8]",
 		"button[0.0,0;4.0,0.8;version_check_visit;", fgettext("Visit website"), "]",
 		"button[4.5,0;3.5,0.8;version_check_remind;", fgettext("Later"), "]",
-		"button[8.5,0;3.5,0.8;version_check_never;", fgettext("Never"), "]",
+		"button[8.5.5,0;3.5,0.8;version_check_never;", fgettext("Never"), "]",
 		"container_end[]",
 	}
 
@@ -150,9 +150,6 @@ local function on_version_info_received(json)
 end
 
 function check_new_version()
-	if not core.handle_async then
-		return
-	end
 	local url = core.settings:get("update_information_url")
 	if url == "" then
 		-- Never show any updates
