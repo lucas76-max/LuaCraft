@@ -131,9 +131,8 @@ local function get_formspec(tabview, name, tabdata)
 		px = px + p.w + 0.1
 	end
 
-	add("style_type[table;font_size=*0.92]")
-	add("tableoptions[background=#0D0D0D;border=false;highlight=#1F1F1F;" ..
-		"highlight_text=#FFFFFF;color=#CFCFCF]")
+	add("tableoptions[background=#000000;border=false;highlight=#333333;" ..
+		"highlight_text=#FFFFFF;color=#FFFFFF]")
 	add("tablecolumns[color;tree;image,align=inline,width=1.15,tooltip=" ..
 		fgettext("Update available?") ..
 		",0=" .. lp.esc(t .. "blank.png") ..
@@ -148,14 +147,6 @@ local function get_formspec(tabview, name, tabdata)
 			{ w = 5.2, h = 0.7, align = "center", size = "*0.9", color = C.muted }))
 	end
 
-	if subtab_key == "txps" then
-		local priority_tooltip = fgettext("Enabled texture packs are applied in priority order.") ..
-			"\n" .. fgettext("If two packs provide the same texture, the one listed first wins.")
-		add(lp.icon_button_style("btn_txp_info", 2))
-		add("image_button[" .. lp.rect(6.12, 1.82, 0.38, 0.38) .. ";" ..
-			lp.esc(t .. "lp_icon_info.png") .. ";btn_txp_info;]")
-		add("tooltip[btn_txp_info;" .. lp.esc(priority_tooltip) .. "]")
-	end
 
 	add(lp.btn_style("btn_contentdb", "primary"))
 	add("button[" .. lp.rect(0.28, 7.06, 6.22, 0.64) .. ";btn_contentdb;" ..
@@ -172,35 +163,13 @@ local function get_formspec(tabview, name, tabdata)
 	end
 
 	if selected_pkg then
-		local valid_screenshots = {
-			-- See also contentdb/app/tasks/importtasks.py, def import_repo_screenshot
-			selected_pkg.path .. DIR_DELIM .. "screenshot.png",
-			selected_pkg.path .. DIR_DELIM .. "screenshot.jpg",
-			selected_pkg.path .. DIR_DELIM .. "screenshot.jpeg",
-		}
-
 		-- Check for screenshot being available
-		local modscreenshot
-		for _, screenshotfilename in ipairs(valid_screenshots) do
-			local screenshotfile, err = io.open(screenshotfilename, "r")
-			if not err then
-				screenshotfile:close()
-				modscreenshot = screenshotfilename
-				break
-			end
-		end
-
-		-- Fallback to no_screenshot if no screenshot is avaliable
-		if not modscreenshot then
-			modscreenshot = t .. "lp_no_screenshot.png"
-		end
-
 		local desc = fgettext("No package description available")
 		if selected_pkg.description and selected_pkg.description:trim() ~= "" then
 			desc = selected_pkg.description
 		end
 
-		local info = core.get_content_info(selected_pkg.path)
+		local info = (core.get_content_info and core.get_content_info(selected_pkg.path)) or {}
 
 		local title_and_name = selected_pkg.title or selected_pkg.name
 		if selected_pkg.type ~= "game" then
@@ -230,15 +199,9 @@ local function get_formspec(tabview, name, tabdata)
 						end
 		end
 
-		-- Screenshot and title
-		add("image[" .. lp.rect(7.46, 1.82, 2.7, 1.8) .. ";" .. lp.esc(modscreenshot) .. "]")
-		add("style_type[textarea;valign=top;font=bold;font_size=*1.02;textcolor=#FFFFFF]")
-		add("textarea[10.34,1.84;2.08,1.78;;;" .. lp.esc(title_and_name) .. "]")
-
-		-- Description card
-		add(lp.bg(7.46, 3.88, 4.96, 2.08, "dark"))
-		add("style_type[textarea;valign=top;font=normal;font_size=*0.88;textcolor=#B8B8B8]")
-		add("textarea[7.6,3.96;4.68,1.92;;;" .. lp.esc(desc) .. "]")
+		-- Title and description
+		add("textarea[7.46,1.82;4.96,1.8;;;" .. lp.esc(title_and_name) .. "]")
+		add("textarea[7.46,3.88;4.96,2.08;;;" .. lp.esc(desc) .. "]")
 
 		-- Install management buttons: every action shares one row, no overlap.
 		local actions = {}
@@ -263,7 +226,7 @@ local function get_formspec(tabview, name, tabdata)
 			end
 		end
 
-		if core.may_modify_path(selected_pkg.path) then
+		if not core.may_modify_path or core.may_modify_path(selected_pkg.path) then
 			add_action("btn_mod_mgr_delete_mod", fgettext("Uninstall"), "danger")
 		end
 

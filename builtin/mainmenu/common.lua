@@ -93,8 +93,6 @@ function render_serverlist_row(spec)
 		end
 	end
 
-	local grey_out = not spec.is_compatible
-
 	local details = {}
 
 	if spec.lag or spec.ping then
@@ -114,22 +112,9 @@ function render_serverlist_row(spec)
 
 	table.insert(details, ",")
 
-	local color = (grey_out and "#8A8A8A") or ((spec.is_favorite and "#FFFFFF") or "#E8E8E8")
+	local color = "#FFFFFF"
 	if spec.clients and (spec.clients_max or 0) > 0 then
-		local clients_percent = 100 * spec.clients / spec.clients_max
-
-		-- Choose a color depending on how many clients are connected
-		-- (relatively to clients_max)
-		local clients_color
-		if     grey_out		      then clients_color = '#8A8A8A'
-		elseif spec.clients == 0      then clients_color = ''        -- 0 players: default/white
-		elseif clients_percent <= 60  then clients_color = '#F0F0F0' -- 0-60%: bright
-		elseif clients_percent <= 90  then clients_color = '#C8C8C8' -- 60-90%: mid
-		elseif clients_percent == 100 then clients_color = '#9A9A9A' -- full server: dimmer
-		else                               clients_color = '#B4B4B4' -- 90-100%: soft
-		end
-
-		table.insert(details, clients_color)
+		table.insert(details, "#FFFFFF")
 		table.insert(details, render_client_count(spec.clients) .. " / " ..
 			render_client_count(spec.clients_max))
 	else
@@ -270,9 +255,9 @@ function menu_worldmt_legacy(selected)
 end
 
 function confirmation_formspec(message, cancel_id, cancel_label, confirm_id, confirm_label)
-	return "size[10,2.5,true]" ..
+	return "bgcolor[#000000;true]" ..
+			"size[10,2.5,true]" ..
 			"label[0.5,0.5;" .. message .. "]" ..
-			"style[" .. confirm_id .. ";bgcolor=#F2F2F2;textcolor=#050505]" ..
 			"button[0.5,1.5;2.5,0.5;" .. cancel_id .. ";" .. cancel_label .. "]" ..
 			"button[7.0,1.5;2.5,0.5;" .. confirm_id .. ";" .. confirm_label .. "]"
 end

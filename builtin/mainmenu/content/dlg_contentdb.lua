@@ -10,8 +10,6 @@ if not core.get_http_api then
 	return
 end
 
-local lp = rawget(_G, "lp_theme")
-
 -- Filter
 local search_string = ""
 local cur_page = 1
@@ -119,16 +117,11 @@ end
 
 local function get_info_formspec(size, padding, text)
 	return table.concat({
-		"formspec_version[6]",
+		"formspec_version[3]",
 		"size[", size.x, ",", size.y, "]",
-		"padding[0,0]",
-		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
-
-		lp and lp.label(padding.x + 3.625, 4.35, text,
-			{ size = "*1.5", bold = true, color = lp.C.title }) or
-			("label[" .. (padding.x + 3.625) .. ",4.35;" .. text .. "]"),
+		"bgcolor[#000000;true]",
+		"label[", padding.x + 3.625, ",4.35;", text, "]",
 		"container[", padding.x, ",", size.y - 0.8 - padding.y, "]",
-		lp and lp.btn_style("back", "ghost") or "",
 		"button[0,0;2,0.8;back;", fgettext("Back"), "]",
 		"container_end[]",
 	})
@@ -161,12 +154,15 @@ end
 local function calculate_num_per_page()
 	local size = contentdb.get_formspec_size()
 	local padding = contentdb.get_formspec_padding()
-	local window = core.get_window_info()
+	local window = core.get_window_info and core.get_window_info()
 
 	size.x = size.x - padding.x * 2
 	size.y = size.y - padding.y * 2 - 1.425 - 0.25 - 0.8
 
-	local coordToPx = window.size.x / window.max_formspec_size.x / window.real_gui_scaling
+	local coordToPx = 1
+	if window and window.size and window.max_formspec_size and window.real_gui_scaling then
+		coordToPx = window.size.x / window.max_formspec_size.x / window.real_gui_scaling
+	end
 
 	local num_per_page = 12
 	while num_per_page > 2 do
@@ -208,72 +204,52 @@ local function get_formspec(dlgdata)
 	local number_category_buttons = 4
 	local max_button_w = (W - 0.375 - 0.25 - 7) / number_category_buttons
 	local category_button_w = math.min(max_button_w, 3)
-	local function make_category_button(name, label, selected)
+	local function make_category_button(name, label)
 		category_x = category_x + 1
 		local rect = ("%f,0;%f,0.8"):format((category_x - 1) * category_button_w,
 			category_button_w)
-		if lp then
-			return lp.btn_style(name, selected and "primary" or "ghost",
-				";font_size=*0.98") .. "button[" .. rect .. ";" .. name .. ";" .. label .. "]"
-		end
-		local color = selected and "#3A3A3A" or "#1A1A1A"
-		return ("style[%s;bgcolor=%s]button[%s;%s;%s]"):format(name, color, rect, name, label)
+		return "button[" .. rect .. ";" .. name .. ";" .. label .. "]"
 	end
 
-
-	local selected_type = filter_type
-
-	local search_box_width = W - 0.375 - 0.25 - 2*0.8
+	local search_box_width = W - 0.375 - 0.25 - 2*1.0
 			- number_category_buttons * category_button_w
 	local formspec = {
-		"formspec_version[7]",
+		"formspec_version[3]",
 		"size[", size.x, ",", size.y, "]",
-		"padding[0,0]",
-		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
+		"bgcolor[#000000;true]",
 
 		"container[", window_padding.x, ",", window_padding.y, "]",
 
 		-- Top-left: categories
-		make_category_button("type_all", fgettext("All"), selected_type == nil),
-		make_category_button("type_game", fgettext("Games"), selected_type == "game"),
-		make_category_button("type_mod", fgettext("Mods"), selected_type == "mod"),
-		make_category_button("type_txp", fgettext("Texture Packs"), selected_type == "txp"),
+		make_category_button("type_all", fgettext("All")),
+		make_category_button("type_game", fgettext("Games")),
+		make_category_button("type_mod", fgettext("Mods")),
+		make_category_button("type_txp", fgettext("Texture Packs")),
 
 		-- Top-right: Search
-		"container[", W - search_box_width - 0.8*2, ",0]",
-		lp and lp.search_field(0, 0, search_box_width, 0.8, "search_string", search_string) or
-			("field[0,0;" .. search_box_width .. ",0.8;search_string;;" ..
-			core.formspec_escape(search_string) .. "]"),
+		"container[", W - search_box_width - 1.0*2, ",0]",
+		"field[0,0;", search_box_width, ",0.8;search_string;;",
+			core.formspec_escape(search_string), "]",
 		"field_enter_after_edit[search_string;true]",
-		lp and lp.icon_button_style("search,clear", 2) or "",
-		"image_button[", search_box_width, ",0;0.8,0.8;",
-			core.formspec_escape(defaulttexturedir .. "search.png"), ";search;]",
-		"image_button[", search_box_width + 0.8, ",0;0.8,0.8;",
-			core.formspec_escape(defaulttexturedir .. "clear.png"), ";clear;]",
+		"button[", search_box_width, ",0;1.0,0.8;search;", fgettext("Search"), "]",
+		"button[", search_box_width + 1.0, ",0;1.0,0.8;clear;", fgettext("Clear"), "]",
 		"container_end[]",
 
 		-- Bottom strip start
 		"container[0,", H - 0.8, "]",
-		lp and lp.btn_style("back", "ghost") or "",
 		"button[0,0;2,0.8;back;", fgettext("Back"), "]",
 
 		-- Bottom-center: Page nav buttons
-		"container[", (W - 1*4 - 2) / 2, ",0]",
-		lp and lp.icon_button_style("pstart,pback,pnext,pend", 2) or "",
-		"image_button[0,0;1,0.8;", core.formspec_escape(defaulttexturedir), "start_icon.png;pstart;]",
-		"image_button[1,0;1,0.8;", core.formspec_escape(defaulttexturedir), "prev_icon.png;pback;]",
-		lp and lp.btn_style("pagenum", "ghost", ";font_size=*0.95") or "style[pagenum;border=false]",
-		"button[2,0;2,0.8;pagenum;", tonumber(cur_page), " / ", tonumber(dlgdata.pagemax), "]",
-		"image_button[4,0;1,0.8;", core.formspec_escape(defaulttexturedir), "next_icon.png;pnext;]",
-		"image_button[5,0;1,0.8;", core.formspec_escape(defaulttexturedir), "end_icon.png;pend;]",
+		"container[", (W - 4.6) / 2, ",0]",
+		"button[0,0;0.7,0.8;pstart;<<]",
+		"button[0.75,0;0.7,0.8;pback;<]",
+		"button[1.5,0;1.6,0.8;pagenum;", tonumber(cur_page), " / ", tonumber(dlgdata.pagemax), "]",
+		"button[3.15,0;0.7,0.8;pnext;>]",
+		"button[3.9,0;0.7,0.8;pend;>>]",
 		"container_end[]", -- page nav end
 
 		-- Bottom-right: updating
 		"container[", W - 3, ",0]",
-		lp and (lp.btn_style("status", "ghost") .. lp.btn_style("downloading", "ghost") ..
-			lp.btn_style("queued", "ghost") ..
-			"style[status,downloading,queued;font_size=*0.9]") or
-			"style[status,downloading,queued;border=false]",
 	}
 
 	if contentdb.number_downloading > 0 then
@@ -311,21 +287,8 @@ local function get_formspec(dlgdata)
 	formspec[#formspec + 1] = "container_end[]" -- bottom strip end
 
 	if #contentdb.packages == 0 then
-		if lp then
-			formspec[#formspec + 1] = lp.label(0, 4.75, fgettext("No results"),
-				{ w = W, h = 0.7, align = "center", size = "*1.1", color = lp.C.muted })
-		else
-			formspec[#formspec + 1] = "label[4,4.75;"
-			formspec[#formspec + 1] = fgettext("No results")
-			formspec[#formspec + 1] = "]"
-		end
+		formspec[#formspec + 1] = "label[4,4.75;" .. fgettext("No results") .. "]"
 	end
-
-	-- download/queued tooltips always have the same message
-	local tooltip_colors = ";#FFFFFF;#1A1A1A]"
-	formspec[#formspec + 1] = "tooltip[downloading;" .. fgettext("Downloading...") .. tooltip_colors
-	-- TRANSLATORS: A download is queued
-	formspec[#formspec + 1] = "tooltip[queued;" .. fgettext("Queued") .. tooltip_colors
 
 	formspec[#formspec + 1] = "container[0,1.425]"
 
@@ -333,23 +296,20 @@ local function get_formspec(dlgdata)
 		x = W,
 		y = H - 1.425 - 0.25 - 0.8
 	})
-	local img_w = cell_h * 3 / 2
 
-	-- Use as much of the available space as possible (so no padding on the
-	-- right/bottom), but don't quite allow the text to touch the border.
-	local text_w = cell_w - img_w - 0.25 - 0.025
-	local text_h = cell_h - 0.25 - 0.025
-
-	if lp then
-		formspec[#formspec + 1] = "style_type[label;font_size=*0.96;textcolor=" ..
-			lp.C.text .. ";halign=left;valign=top]"
-	end
 	local start_idx = (cur_page - 1) * num_per_page + 1
 	for i=start_idx, math.min(#contentdb.packages, start_idx+num_per_page-1) do
 		local package = contentdb.packages[i]
-		local text = core.colorize("#FFFFFF", package.title) ..
-			core.colorize("#BFBFBF", " by " .. package.author) .. "\n" ..
-			package.short_description
+		local label = package.title .. " - " .. package.author
+		if package.downloading then
+			label = "... " .. label
+		elseif package.queued then
+			label = ".. " .. label
+		elseif package.path and package.installed_release < package.release then
+			label = label .. " (update)"
+		elseif package.path then
+			label = label .. " (installed)"
+		end
 
 		table.insert_all(formspec, {
 			"container[",
@@ -357,71 +317,8 @@ local function get_formspec(dlgdata)
 			",",
 			(cell_h + cell_spacing) * math.floor((i - start_idx) / columns),
 			"]",
-
-			lp and lp.bg(0, 0, cell_w, cell_h, "card") or
-				("box[0,0;" .. cell_w .. "," .. cell_h .. ";#ffffff11]"),
-
-			-- image,
-			"image[0,0;", img_w, ",", cell_h, ";",
-				core.formspec_escape(get_screenshot(package, package.thumbnail, 2)), "]",
-
-			"label[", img_w + 0.25, ",0.25;", text_w, ",", text_h, ";",
-				core.formspec_escape(text), "]",
-
-			-- Add a tooltip in case the label overflows and the short description is cut off.
-			"tooltip[", img_w + 0.25, ",0.25;", text_w, ",", text_h, ";",
-				-- Text in tooltips doesn't wrap automatically, so we do it manually to
-				-- avoid everything being one long line.
-				core.formspec_escape(core.wrap_text(package.short_description, 80)), "]",
-
-			(lp and ("style[view_" .. i .. ";border=false;bgimg=" ..
-				lp.tex("lp_blank.png") .. ";bgimg_hovered=" ..
-				lp.tex("button_hover_semitrans.png") .. ";bgimg_pressed=" ..
-				lp.tex("button_press_semitrans.png") .. "]")
-				or ("style[view_" .. i .. ";border=false]" ..
-				"style[view_" .. i .. ":hovered;bgimg=" ..
-				core.formspec_escape(defaulttexturedir .. "button_hover_semitrans.png") .. "]" ..
-				"style[view_" .. i .. ":pressed;bgimg=" ..
-				core.formspec_escape(defaulttexturedir .. "button_press_semitrans.png") .. "]")),
-			"button[0,0;", cell_w, ",", cell_h, ";view_", i, ";]",
-		})
-
-		if package.featured then
-			table.insert_all(formspec, {
-				--[[ TRANSLATORS: A 'featured' package in ContentDB is a package that is
-				more prominently displayed than other packages ]]
-				"tooltip[0,0;0.8,0.8;", fgettext("Featured"), "]",
-				"image[0.2,0.2;0.4,0.4;", core.formspec_escape(defaulttexturedir .. "server_favorite.png"), "]",
-			})
-		end
-
-		table.insert_all(formspec, {
-			"container[", cell_w - 0.625,",", 0.125, "]",
-		})
-
-		if package.downloading then
-			table.insert_all(formspec, {
-				"animated_image[0,0;0.5,0.5;downloading;", core.formspec_escape(defaulttexturedir .. "cdb_downloading.png"),
-					";3;400;;]",
-			})
-		elseif package.queued then
-			table.insert_all(formspec, {
-				"image[0,0;0.5,0.5;", core.formspec_escape(defaulttexturedir .. "cdb_queued.png"), "]",
-			})
-		elseif package.path then
-			if package.installed_release < package.release then
-				table.insert_all(formspec, {
-					"image[0,0;0.5,0.5;", core.formspec_escape(defaulttexturedir .. "cdb_update.png"), "]",
-				})
-			else
-				table.insert_all(formspec, {
-					"image[0.1,0.1;0.3,0.3;", core.formspec_escape(defaulttexturedir .. "checkbox_64.png"), "]",
-				})
-			end
-		end
-
-		table.insert_all(formspec, {
-			"container_end[]",
+			"button[0,0;", cell_w, ",", cell_h, ";view_", i, ";",
+				core.formspec_escape(label), "]",
 			"container_end[]",
 		})
 	end

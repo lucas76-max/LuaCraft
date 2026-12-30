@@ -107,7 +107,7 @@ local function load()
 			return ("button[0,0;%f,0.8;btn_touch_layout;%s]"):format(btn_w, fgettext("Touchscreen layout")), 0.8
 		end,
 		on_submit = function(self, fields)
-			if fields.btn_touch_layout then
+			if fields.btn_touch_layout and core.show_touchscreen_layout then
 				core.show_touchscreen_layout()
 			end
 		end,
@@ -700,33 +700,22 @@ local function get_formspec_legacy(dialogdata)
 	local lp = (INIT == "mainmenu" or INIT == "pause_menu") and
 		rawget(_G, "lp_theme") or nil
 	local fs = {
-		"formspec_version[6]",
+		"formspec_version[3]",
 		"size[", tostring(tabsize.width), ",", tostring(tabsize.height + extra_h), "]",
-		core.settings:get_bool("touch_gui") and "padding[0.01,0.01]" or "",
-		lp and lp.dialog_body(tabsize.width, tabsize.height + extra_h) or "bgcolor[#0000]",
+		lp and lp.dialog_body(tabsize.width, tabsize.height + extra_h) or "bgcolor[#000000;true]",
 
 		-- HACK: this is needed to allow resubmitting the same formspec
 		formspec_show_hack and " " or "",
-
-		"box[0,0;", tostring(tabsize.width), ",", tostring(tabsize.height), ";#0000008C]",
-
-		lp and lp.btn_style("back", "ghost") or "",
 		("button[0,%f;%f,0.8;back;%s]"):format(
 				tabsize.height + 0.2, back_w,
 				-- TRANSLATORS: Button text to go back
 				fgettext("Back")),
 
-		lp and lp.bg(back_w + 0.2, tabsize.height + 0.2, checkbox_w, 0.8, "dark") or
-			("box[%f,%f;%f,0.8;#0000008C]"):format(
-			back_w + 0.2, tabsize.height + 0.2, checkbox_w),
 		("checkbox[%f,%f;show_technical_names;%s;%s]"):format(
 			back_w + 2*0.2, tabsize.height + 0.6,
 			-- TRANSLATORS: Checkbox that toggles displaying the technical setting names
 			fgettext("Show technical names"), tostring(show_technical_names)),
 
-		lp and lp.bg(back_w + 2*0.2 + checkbox_w, tabsize.height + 0.2, checkbox_w, 0.8, "dark") or
-			("box[%f,%f;%f,0.8;#0000008C]"):format(
-			back_w + 2*0.2 + checkbox_w, tabsize.height + 0.2, checkbox_w),
 		("checkbox[%f,%f;show_advanced;%s;%s]"):format(
 			back_w + 3*0.2 + checkbox_w, tabsize.height + 0.6,
 			fgettext("Show advanced settings"), tostring(show_advanced)),
@@ -738,17 +727,11 @@ local function get_formspec_legacy(dialogdata)
 		"field_enter_after_edit[search_query;true]",
 		"field_close_on_enter[search_query;false]", -- for pause menu env
 		"container[", tostring(search_width + 0.25), ", 0.25]",
-			lp and lp.icon_button_style("search,search_clear", 2) or "",
-			"image_button[0,0;0.75,0.75;", core.formspec_escape(defaulttexturedir .. "search.png"), ";search;]",
-			"image_button[0.75,0;0.75,0.75;", core.formspec_escape(defaulttexturedir .. "clear.png"), ";search_clear;]",
-			"tooltip[search;", fgettext("Search"), "]",
-			-- TRANSLATORS: Tooltip of a button that clears input
-			"tooltip[search_clear;", fgettext("Clear"), "]",
+			"button[0,0;0.75,0.75;search;", fgettext("Search"), "]",
+			"button[0.75,0;0.75,0.75;search_clear;", fgettext("Clear"), "]",
 		"container_end[]",
-		("scroll_container[0.25,1.25;%f,%f;leftscroll;vertical;0.1;0]"):format(
+		("scroll_container[0.25,1.25;%f,%f;leftscroll;vertical;0.1]"):format(
 			left_pane_width, tabsize.height - 1.5),
-		lp and "" or "style_type[button;border=false;bgcolor=#3333]",
-		lp and "" or "style_type[button:hover;border=false;bgcolor=#6663]",
 	}
 
 	local y = 0
@@ -764,14 +747,6 @@ local function get_formspec_legacy(dialogdata)
 			end
 			last_section = other_page.section
 			y = y + 0.82
-		end
-		if lp then
-			fs[#fs + 1] = lp.btn_style("page_" .. other_page.id,
-				other_page.id == page_id and "primary" or "ghost",
-				";font_size=*0.92")
-		else
-			fs[#fs + 1] = ("box[0,%f;%f,0.8;%s]"):format(
-				y, left_pane_width-left_pane_padding, other_page.id == page_id and "#3A3A3A" or "#1A1A1A")
 		end
 		fs[#fs + 1] = ("button[0,%f;%f,0.8;page_%s;%s]")
 			:format(y, left_pane_width-left_pane_padding, other_page.id, fgettext(other_page.title))
@@ -792,14 +767,12 @@ local function get_formspec_legacy(dialogdata)
 				left_pane_width + 0.25, scrollbar_w, tabsize.height - 1.5, dialogdata.leftscroll or 0)
 	end
 
-	fs[#fs + 1] = lp and lp.button_type_style("ghost") or "style_type[button;border=;bgcolor=]"
-
 	if not dialogdata.components then
 		dialogdata.components = page and build_page_components(page) or {}
 	end
 
 	local right_pane_width = tabsize.width - left_pane_width - 0.375 - 2*scrollbar_w - 0.25
-	fs[#fs + 1] = ("scroll_container[%f,0;%f,%f;rightscroll;vertical;0.1;0.25]"):format(
+	fs[#fs + 1] = ("scroll_container[%f,0;%f,%f;rightscroll;vertical;0.1]"):format(
 			tabsize.width - right_pane_width - scrollbar_w, right_pane_width, tabsize.height)
 
 	y = 0.25
@@ -816,8 +789,6 @@ local function get_formspec_legacy(dialogdata)
 
 		local comp_fs, used_h = comp:get_formspec(avail_w)
 		fs[#fs + 1] = comp_fs
-
-		fs[#fs + 1] = "style_type[image_button;border=false;padding=]"
 
 		local show_reset = comp.resettable and comp.setting
 		local show_info = comp.info_text and comp.info_text ~= ""
@@ -871,8 +842,6 @@ local function get_formspec_legacy(dialogdata)
 			fs[#fs + 1] = ("image[%f,%f;0.5,0.5;%s]"):format(info_x, info_reset_y, info_icon_path)
 			fs[#fs + 1] = ("tooltip[%f,%f;0.5,0.5;%s]"):format(info_x, info_reset_y, fgettext(comp.info_text))
 		end
-
-		fs[#fs + 1] = "style_type[image_button;border=;padding=]"
 
 		fs[#fs + 1] = "container_end[]"
 
@@ -935,14 +904,12 @@ local function lp_btn_width(text, min_w, mult)
 	return math.max(min_w, lp_utf8_len(tostring(text or "")) * 0.34 * (mult or 1.0) + 0.56)
 end
 
-local function lp_field_style(lp, name, size_mult)
-	return "style[" .. name .. ";border=false;bgcolor=#00000000;textcolor=" ..
-		lp.C.title .. ";font_size=*" .. string.format("%.2f", size_mult or 1.15) .. "]"
+local function lp_field_style(_lp, _name, _size_mult)
+	return ""
 end
 
-local function lp_field_bg(lp, x, y, w, h)
-	return "background9[" .. lp.rect(x, y, w, h) .. ";" ..
-		lp.tex("lp_field.png") .. ";false;12]"
+local function lp_field_bg(_lp, _x, _y, _w, _h)
+	return ""
 end
 
 local function lp_default_text(setting)
@@ -1342,10 +1309,9 @@ local function get_formspec_lp(dialogdata, lp)
 	local GAP = 0.42
 
 	local fs = {
-		"formspec_version[6]",
+		"formspec_version[3]",
 		"size[" .. lp.n(W) .. "," .. lp.n(H) .. "]",
 		"anchor[0.5,0.5]",
-		"padding[" .. lp.n(pad) .. "," .. lp.n(pad) .. "]",
 		lp.dialog_body(W, H),
 	}
 	local function add(...)
@@ -1360,19 +1326,19 @@ local function get_formspec_lp(dialogdata, lp)
 	-- Header: title, search field and its two icon buttons.
 	add(lp.label(m, m - 0.02, fgettext("Settings"),
 		{ size = "*2.00", bold = true, color = C.title }))
-	local icon_sz = 1.10
+	local search_btn_w = 1.40
 	local field_h = 1.10
 	local search_w = math.min(9.0, math.max(4.5, W * 0.30))
-	local clear_x = W - m - icon_sz
-	local search_x = clear_x - icon_sz - 0.08
+	local clear_x = W - m - search_btn_w
+	local search_x = clear_x - 0.10 - search_btn_w
 	local field_x = search_x - 0.12 - search_w
 	local hy = m - 0.04
-	add(lp.icon_button("search", search_x, hy, icon_sz, "search.png", fgettext("Search")))
-	add(lp.icon_button("search_clear", clear_x, hy, icon_sz, "clear.png", fgettext("Clear")))
-	add(lp_field_style(lp, "search_query", 1.12))
-	add(lp_field_bg(lp, field_x, hy, search_w, field_h))
-	add("field[" .. lp.rect(field_x + 0.20, hy + 0.12, search_w - 0.40, field_h - 0.24) ..
-		";search_query;;" .. lp_esc(model.query) .. "]")
+	add("button[" .. lp.rect(search_x, hy, search_btn_w, field_h) .. ";search;" ..
+		lp_esc(fgettext("Search")) .. "]")
+	add("button[" .. lp.rect(clear_x, hy, search_btn_w, field_h) .. ";search_clear;" ..
+		lp_esc(fgettext("Clear")) .. "]")
+	add("field[" .. lp.rect(field_x, hy, search_w, field_h) ..
+			";search_query;;" .. lp_esc(model.query) .. "]")
 	add("field_enter_after_edit[search_query;true]")
 	add("field_close_on_enter[search_query;false]")
 
@@ -1417,7 +1383,7 @@ local function get_formspec_lp(dialogdata, lp)
 			{ size = "*1.00", color = C.muted })
 		ly = ly + 0.9
 	end
-	add("scroll_container[" .. lp.rect(sb_x, sb_y, sb_w, sb_h) .. ";leftscroll;vertical;0.12;0]")
+	add("scroll_container[" .. lp.rect(sb_x, sb_y, sb_w, sb_h) .. ";leftscroll;vertical;0.12]")
 	for _, s in ipairs(left_items) do
 		add(s)
 	end
@@ -1442,7 +1408,7 @@ local function get_formspec_lp(dialogdata, lp)
 	local content_h = (body_bottom - 0.18) - content_y
 	local content_w = rw - bar_w - 0.14
 	add("scroll_container[" .. lp.rect(rx, content_y, content_w, content_h) ..
-		";rightscroll;vertical;0.12;0.10]")
+			";rightscroll;vertical;0.12]")
 
 	local CTRL_W = math.min(6.0, math.max(4.2, content_w * 0.40))
 	local RESET_SZ = 0.72

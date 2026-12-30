@@ -379,7 +379,7 @@ local function bridge_factory(tv_main)
 	local function content_uninstall(arg)
 		local path = arg.path
 		local ptype = arg.type or "mod"
-		if not path or path == "" or not core.may_modify_path(path) then
+		if not path or path == "" or (core.may_modify_path and not core.may_modify_path(path)) then
 			return reply({})
 		end
 		if not core.delete_dir(path) then

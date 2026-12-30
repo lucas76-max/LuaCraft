@@ -51,7 +51,7 @@ function make.heading(text, info_text)
 		heading_text = text,
 		info_text = info_text,
 		get_formspec = function(self, avail_w)
-			return ("label[0,0.6;%s]box[0,0.9;%f,0.05;#ccc6]"):format(core.formspec_escape(text), avail_w), 1.2
+			return ("label[0,0.6;%s]"):format(core.formspec_escape(text)), 1.2
 		end,
 	}
 end
@@ -66,7 +66,7 @@ function make.unavail_list(settings)
 			local fs = {}
 			for _, setting in ipairs(settings) do
 				fs[#fs + 1] = ("label[0.3,%f;%s]"):format(h,
-					core.colorize("#bbb", core.formspec_escape(get_label(setting))))
+					core.formspec_escape(get_label(setting)))
 				h = h + 0.4
 			end
 			return table.concat(fs, ""), h
@@ -93,13 +93,12 @@ function make.note(text, text_color, lines)
 			-- Position at y=0 to eat 0.2 of the padding above, leave 0.05.
 			-- The returned used_height doesn't include padding.
 			if (lines or 1) <= 1 then
-				return ("label[0,0;%s]"):format(core.colorize(text_color, text)), 0.2
+				return ("label[0,0;%s]"):format(text), 0.2
 			end
-			-- Note that core.colorize is broken with textareas so we need to use style[]
 			local id = g_note_id
 			g_note_id = g_note_id + 1
-			return ("style[settings_note%d;textcolor=%s;border=false;editable=false]textarea[0,0;%f,%f;settings_note%d;;%s]"):
-				format(id, text_color, avail_w, 0.5 * lines, id, text),
+			return ("textarea[0,0;%f,%f;settings_note%d;;%s]"):format(
+				avail_w, 0.5 * lines, id, text),
 				(0.5 * lines - 0.1)
 		end,
 	}
@@ -551,12 +550,9 @@ function make.key(setting)
 						value_width, y, btn_bind_width,
 						btn_bind, idx, core.formspec_escape(value[idx] or "")))
 				if has_value then
-					table.insert(fs, ("image_button[%f,%f;0.8,0.8;%s;%s_%d;]"):format(
+					table.insert(fs, ("button[%f,%f;0.8,0.8;%s_%d;X]"):format(
 							avail_w - 1.6, y,
-							core.formspec_escape(defaulttexturedir .. "clear.png"),
 							btn_clear, idx))
-					table.insert(fs, ("tooltip[%s_%d;%s]"):format(btn_clear, idx,
-							fgettext("Remove keybinding")))
 				end
 			end
 
@@ -568,10 +564,8 @@ function make.key(setting)
 				add_keybinding_row(#value+1)
 				height = height + 0.8
 			else
-				table.insert(fs, ("image_button[%f,%f;0.8,0.8;%s;%s;]"):format(
-						avail_w - 0.8, height - 0.8,
-						core.formspec_escape(defaulttexturedir .. "plus.png"), btn_add))
-				table.insert(fs, ("tooltip[%s;%s]"):format(btn_add, fgettext("Add keybinding")))
+				table.insert(fs, ("button[%f,%f;0.8,0.8;%s;+]"):format(
+						avail_w - 0.8, height - 0.8, btn_add))
 			end
 
 			height = add_conflict_warnings(fs, height)

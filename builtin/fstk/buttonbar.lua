@@ -3,7 +3,7 @@
 -- Copyright (C) 2023 Gregor Parzefall
 -- SPDX-License-Identifier: LGPL-2.1-or-later
 
--- LuaCraft: monochrome text tiles instead of coloured game icons.
+-- LuaCraft: plain text tiles for the game bar.
 local BASE_SPACING = 0.12
 local TILE_WIDTH = 2.05
 
@@ -12,11 +12,7 @@ local function buttonbar_formspec(self)
 		return ""
 	end
 
-	local lp = lp_theme
-	local out = {
-		-- top separator
-		string.format("box[%f,%f;%f,0.014;#1E1E1E]", self.pos.x, self.pos.y, self.size.x),
-	}
+	local out = {}
 
 	local btn_h = self.size.y - 0.24
 	local btn_w = TILE_WIDTH
@@ -45,7 +41,6 @@ local function buttonbar_formspec(self)
 	local y = self.pos.y + 0.12
 
 	if show_scroll then
-		out[#out + 1] = lp.btn_style(self.btn_prev_name, "ghost", ";font_size=*0.95")
 		out[#out + 1] = string.format("button[%f,%f;%f,%f;%s;<]",
 			x, y, scroll_w, btn_h, self.btn_prev_name)
 		x = x + scroll_w + BASE_SPACING
@@ -56,11 +51,6 @@ local function buttonbar_formspec(self)
 		if btn == nil then
 			break
 		end
-		out[#out + 1] = lp.btn_style(btn.name, "ghost", ";font_size=*0.88")
-		if btn.tooltip ~= "" then
-			out[#out + 1] = "tooltip[" .. btn.name .. ";" ..
-				core.formspec_escape(btn.tooltip) .. "]"
-		end
 		out[#out + 1] = string.format("button[%f,%f;%f,%f;%s;%s]",
 			x, y, btn_w, btn_h, btn.name, btn.caption)
 		x = x + btn_w + BASE_SPACING
@@ -68,7 +58,6 @@ local function buttonbar_formspec(self)
 
 	if show_scroll then
 		local nx = self.pos.x + self.size.x - BASE_SPACING - scroll_w
-		out[#out + 1] = lp.btn_style(self.btn_next_name, "ghost", ";font_size=*0.95")
 		out[#out + 1] = string.format("button[%f,%f;%f,%f;%s;>]",
 			nx, y, scroll_w, btn_h, self.btn_next_name)
 	end

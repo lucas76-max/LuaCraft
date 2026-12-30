@@ -104,8 +104,8 @@ local function get_formspec(data)
 		"label[1.75,0;" .. core.formspec_escape(data.worldspec.name) .. "]"
 
 	if mod.is_modpack or mod.type == "game" then
-		local info = core.formspec_escape(
-			core.get_content_info(mod.path).description)
+		local content_info = (core.get_content_info and core.get_content_info(mod.path)) or {}
+		local info = core.formspec_escape(content_info.description or "")
 		if info == "" then
 			if mod.is_modpack then
 				info = fgettext("No modpack description provided.")

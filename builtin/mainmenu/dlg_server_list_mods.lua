@@ -3,7 +3,6 @@
 -- SPDX-License-Identifier: LGPL-2.1-or-later
 
 local function get_formspec(dialogdata)
-	local TOUCH_GUI = core.settings:get_bool("touch_gui")
 	local server = dialogdata.server
 	local group_by_prefix = dialogdata.group_by_prefix
 	local expand_all = dialogdata.expand_all
@@ -50,18 +49,16 @@ local function get_formspec(dialogdata)
 	local heading
 	if server.gameid then
 		heading = fgettext("The $1 server uses a game called $2 and the following mods:",
-			"<b>" .. core.hypertext_escape(server.name) .. "</b>",
-			"<style font=mono>" .. core.hypertext_escape(server.gameid) .. "</style>")
+			server.name, server.gameid)
 	else
-		heading = fgettext("The $1 server uses the following mods:",
-				"<b>" .. core.hypertext_escape(server.name) .. "</b>")
+		heading = fgettext("The $1 server uses the following mods:", server.name)
 	end
 
 	local formspec = {
-		"formspec_version[8]",
+		"formspec_version[3]",
 		"size[8,9.5]",
-		TOUCH_GUI and "padding[0.01,0.01]" or "",
-		"hypertext[0,0;8,1.5;;<global margin=5 halign=center valign=middle>", heading, "]",
+		"bgcolor[#000000;true]",
+		"label[0.5,0.8;", core.formspec_escape(heading), "]",
 		"tablecolumns[", group_by_prefix and
 			(expand_all and "indent;text" or "tree;text") or "text", "]",
 		"table[0.5,1.5;7,6.8;mods;", cells, "]",

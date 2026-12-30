@@ -4,7 +4,6 @@
 
 
 local function clients_list_formspec(dialogdata)
-	local TOUCH_GUI = core.settings:get_bool("touch_gui")
 	local clients_list = dialogdata.server.clients_list
 	local servername   = dialogdata.server.name
 
@@ -17,13 +16,12 @@ local function clients_list_formspec(dialogdata)
 	end
 
 	local formspec = {
-		"formspec_version[8]",
+		"formspec_version[3]",
 		"size[6,9.5]",
-		TOUCH_GUI and "padding[0.01,0.01]" or "",
-		"hypertext[0,0;6,1.5;;<global margin=5 halign=center valign=middle>",
-			-- TRANSLATORS: $1 = server name
-			fgettext("Players connected to\n$1",
-				"<b>" .. core.hypertext_escape(servername) .. "</b>") .. "]",
+		"bgcolor[#000000;true]",
+		-- TRANSLATORS: $1 = server name
+		"label[0.5,0.8;",
+		core.formspec_escape(fgettext("Players connected to\n$1", servername)), "]",
 		"textlist[0.5,1.5;5,6.8;;" .. fmt_formspec_list(clients_list) .. "]",
 		"button[1.5,8.5;3,0.8;quit;OK]"
 	}

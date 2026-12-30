@@ -615,7 +615,7 @@ local function get_package_info(key, path)
 					"/api/packages/" .. params.package.url_part .. params.path .. "?" ..
 					"protocol_version=" .. core.urlencode(core.get_max_supp_proto()) ..
 					"&engine_version=" .. core.urlencode(version.string) ..
-					"&formspec_version=" .. core.urlencode(core.get_formspec_version()) ..
+					"&formspec_version=" .. core.urlencode(core.get_formspec_version and core.get_formspec_version() or 0) ..
 					"&include_images=false"
 			local http = core.get_http_api()
 			local response = http.fetch_sync({
@@ -656,8 +656,10 @@ end
 
 
 function contentdb.get_formspec_size()
-	local window = core.get_window_info()
-	local size = { x = window.max_formspec_size.x, y = window.max_formspec_size.y }
+	local window = core.get_window_info and core.get_window_info()
+	local size = window and window.max_formspec_size and
+		{ x = window.max_formspec_size.x, y = window.max_formspec_size.y } or
+		{ x = 18.4, y = 10.3 }
 
 	-- Minimum formspec size
 	local min_x = 15.5

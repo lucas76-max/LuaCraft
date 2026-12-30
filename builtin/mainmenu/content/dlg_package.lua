@@ -2,72 +2,38 @@
 -- Copyright (C) 2018-24 rubenwardy
 -- SPDX-License-Identifier: LGPL-2.1-or-later
 
-
-local function get_description_hypertext(package, info, loading_error)
-	-- Screenshots and description
-	local hypertext = "<big><b>" .. core.hypertext_escape(package.short_description) .. "</b></big>\n"
-
-	local screenshots = info and info.screenshots or {{url = package.thumbnail}}
-
-	local winfo = core.get_window_info()
-	local fs_to_px = winfo.size.x / winfo.max_formspec_size.x
-	for i, ss in ipairs(screenshots) do
-		local path = get_screenshot(package, ss.url, 2)
-		hypertext = hypertext .. "<action name=\"ss_".. i .. "\"><img name=\"" ..
-				core.hypertext_escape(path) .. "\" width=" .. (3 * fs_to_px) ..
-				" height=" .. (2 * fs_to_px) .. "></action>"
-		if i ~= #screenshots then
-			hypertext = hypertext .. "<img name=\"blank.png\" width=" .. (0.25 * fs_to_px) ..
-					" height=" .. (2.25 * fs_to_px).. ">"
-		end
+local function strip_markup(text)
+	if not text then
+		return ""
 	end
-
-	if info then
-		hypertext = hypertext .. "\n" .. info.long_description.head
-
-		local first = true
-		local function add_link_button(label, name)
-			if info[name] then
-				if not first then
-					hypertext = hypertext .. " | "
-				end
-				hypertext = hypertext .. "<action name=link_" .. name .. ">" .. label .. "</action>"
-				info.long_description.links["link_" .. name] = info[name]
-				first = false
-			end
-		end
-
-		add_link_button(hgettext("Donate"), "donate_url")
-		add_link_button(hgettext("Website"), "website")
-		-- TRANSLATORS: Link to source code repository
-		add_link_button(hgettext("Source"), "repo")
-		-- TRANSLATORS: Also known as 'bug tracker'
-		add_link_button(hgettext("Issue Tracker"), "issue_tracker")
-		add_link_button(hgettext("Translate"), "translation_url")
-		add_link_button(hgettext("Forum Topic"), "forum_url")
-
-		hypertext = hypertext .. "\n\n" .. info.long_description.body
-
-	elseif loading_error then
-		hypertext = hypertext .. "\n\n" .. hgettext("Error loading package information")
-	else
-		hypertext = hypertext .. "\n\n" .. hgettext("Loading...")
-	end
-
-	-- Fix the path to blank.png. This is needed for bullet indentation,
-	-- and also used for screenshot spacing.
-	hypertext = hypertext:gsub("<img name=\"?blank.png\"? ",
-			"<img name=\"" .. core.hypertext_escape(defaulttexturedir) .. "blank.png\" ")
-
-	return hypertext
+	text = text:gsub("<[^>]->", "")
+	text = text:gsub("&lt;", "<"):gsub("&gt;", ">")
+	text = text:gsub("&quot;", "\""):gsub("&#39;", "'"):gsub("&amp;", "&")
+	return text
 end
 
+local function get_package_text(package, info, loading_error)
+	local lines = {}
+	lines[#lines + 1] = package.short_description or ""
+	if info then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = strip_markup(info.long_description.head)
+		lines[#lines + 1] = strip_markup(info.long_description.body)
+	elseif loading_error then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = hgettext("Error loading package information")
+	else
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = hgettext("Loading...")
+	end
+	return table.concat(lines, "\n")
+end
 
 local lp = rawget(_G, "lp_theme")
 
 local function get_formspec(data)
 	local package = data.package
-	local window_padding =  contentdb.get_formspec_padding()
+	local window_padding = contentdb.get_formspec_padding()
 	local size = contentdb.get_formspec_size()
 	size.x = math.min(size.x, 20)
 	local W = size.x - window_padding.x * 2
@@ -105,7 +71,7 @@ local function get_formspec(data)
 		$1 = author,
 		$2 = number of downloads,
 		$3, $4, $5 = number of positive/neutral/negative reviews ]]
-		info_line = fgettext_ne("by $1  —  $2 downloads  —  +$3 / $4 / -$5",
+		info_line = fgettext_ne("by $1  -  $2 downloads  -  +$3 / $4 / -$5",
 			info.author, info.downloads,
 			info.reviews.positive, info.reviews.neutral, info.reviews.negative)
 	else
@@ -115,23 +81,17 @@ local function get_formspec(data)
 	local bottom_buttons_y = H - 0.8
 
 	local formspec = {
-		"formspec_version[7]",
-		"size[", size.x, ",",  size.y, "]",
-		"padding[0,0]",
-		lp and lp.dialog_body(size.x, size.y) or "bgcolor[;true]",
+		"formspec_version[3]",
+		"size[", size.x, ",", size.y, "]",
+		lp and lp.dialog_body(size.x, size.y) or "bgcolor[#000000;true]",
 
 		"container[", window_padding.x, ",", window_padding.y, "]",
 
-		(lp and lp.btn_style("back", "ghost") or "") ..
-			"button[0," .. bottom_buttons_y .. ";2,0.8;back;" .. fgettext("Back") .. "]",
-		(lp and lp.btn_style("open_contentdb", "ghost") or "") ..
-			"button[" .. (W - 3) .. "," .. bottom_buttons_y .. ";3,0.8;open_contentdb;" .. fgettext("ContentDB page") .. "]",
+		"button[0,", bottom_buttons_y, ";2,0.8;back;", fgettext("Back"), "]",
+		"button[", (W - 3), ",", bottom_buttons_y, ";3,0.8;open_contentdb;",
+			fgettext("ContentDB page"), "]",
 
-		"style_type[label;font_size=+24;font=bold]",
 		"label[0,0.4;", core.formspec_escape(package.title), "]",
-		"style_type[label;font_size=;font=]",
-		lp and "style_type[label;textcolor=" .. lp.C.text .. ";font_size=*1.05]" or "",
-
 		"label[0,1.2;", core.formspec_escape(info_line), "]",
 	}
 
@@ -142,45 +102,22 @@ local function get_formspec(data)
 	local left_button_rect = "0,0;2.875,1"
 	local right_button_rect = "3.125,0;2.875,1"
 	if package.downloading then
-		formspec[#formspec + 1] = "animated_image[5,0;1,1;downloading;"
-		formspec[#formspec + 1] = core.formspec_escape(defaulttexturedir)
-		formspec[#formspec + 1] = "cdb_downloading.png;3;400;]"
+		formspec[#formspec + 1] = "button[3.5,0;2.5,1;downloading;...]"
 	elseif package.queued then
-		formspec[#formspec + 1] = lp and
-			("style[queued;border=false;bgimg=" .. lp.tex("lp_blank.png") .. "]") or
-			"style[queued;border=false]"
-		formspec[#formspec + 1] = "image_button[5,0;1,1;" .. core.formspec_escape(defaulttexturedir)
-		formspec[#formspec + 1] = "cdb_queued.png;queued;]"
+		formspec[#formspec + 1] = "button[3.125,0;2.875,1;queued;" .. fgettext("Queued") .. "]"
 	elseif not package.path then
 		-- TRANSLATORS: $1 = download size
 		local label = info and fgettext("Install [$1]", info.download_size) or
 			fgettext("Install")
-		formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or
-			"style[install;bgcolor=#F2F2F2;textcolor=#050505]"
-		formspec[#formspec + 1] = "button["
-		formspec[#formspec + 1] = right_button_rect
-		formspec[#formspec + 1] =";install;"
-		formspec[#formspec + 1] = label
-		formspec[#formspec + 1] = "]"
+		formspec[#formspec + 1] = "button[" .. right_button_rect .. ";install;" .. label .. "]"
 	else
 		if package.installed_release < package.release then
 			-- The install_ action also handles updating
-			formspec[#formspec + 1] = lp and lp.btn_style("install", "primary") or
-				"style[install;bgcolor=#3A3A3A;textcolor=#FFFFFF]"
-			formspec[#formspec + 1] = "button["
-			formspec[#formspec + 1] = left_button_rect
-			formspec[#formspec + 1] = ";install;"
-			formspec[#formspec + 1] = fgettext("Update")
-			formspec[#formspec + 1] = "]"
+			formspec[#formspec + 1] = "button[" .. left_button_rect .. ";install;" ..
+				fgettext("Update") .. "]"
 		end
-
-		formspec[#formspec + 1] = lp and lp.btn_style("uninstall", "ghost") or
-			"style[uninstall;bgcolor=#262626;textcolor=#FFFFFF]"
-		formspec[#formspec + 1] = "button["
-		formspec[#formspec + 1] = right_button_rect
-		formspec[#formspec + 1] = ";uninstall;"
-		formspec[#formspec + 1] = fgettext("Uninstall")
-		formspec[#formspec + 1] = "]"
+		formspec[#formspec + 1] = "button[" .. right_button_rect .. ";uninstall;" ..
+			fgettext("Uninstall") .. "]"
 	end
 
 	local current_tab = data.current_tab or 1
@@ -198,30 +135,24 @@ local function get_formspec(data)
 	table.insert_all(formspec, {
 		"container_end[]",
 
-		lp and lp.bg(0, 2.55, W, tab_body_height, "dark") or
-			("box[0,2.55;" .. W .. "," .. tab_body_height .. ";#ffffff11]"),
-		lp and ("style_type[tabheader;textcolor=" .. lp.C.text ..
-			";font_size=*1.08]") or "",
-
 		"tabheader[0,2.55;", W, ",0.8;tabs;",
-		table.concat(tab_titles, ","), ";", current_tab, ";true;true]",
+		table.concat(tab_titles, ","), ";", current_tab, "]",
 
 		"container[0,2.8]",
 	})
 
 	if current_tab == 1 then
-		local hypertext = get_description_hypertext(package, info, data.loading_error)
 		table.insert_all(formspec, {
-			"hypertext[0,0;", W, ",", tab_body_height - 0.375,
-			";desc;", core.formspec_escape(hypertext), "]",
+			"textarea[0,0;", W, ",", tab_body_height - 0.375,
+			";desc;;", core.formspec_escape(get_package_text(package, info, data.loading_error)), "]",
 		})
-
 	elseif current_tab == 2 then
 		assert(info)
-		local hypertext = info.info_hypertext.head .. info.info_hypertext.body
+		local text = strip_markup(info.info_hypertext.head) .. "\n" ..
+			strip_markup(info.info_hypertext.body)
 		table.insert_all(formspec, {
-			"hypertext[0,0;", W, ",", tab_body_height - 0.375,
-			";info;", core.formspec_escape(hypertext), "]",
+			"textarea[0,0;", W, ",", tab_body_height - 0.375,
+			";info;;", core.formspec_escape(text), "]",
 		})
 	elseif current_tab == 3 then
 		assert(info)
@@ -237,20 +168,11 @@ local function get_formspec(data)
 		end
 
 		if package.reviews then
-			local hypertext = package.reviews.head .. package.reviews.body
-			-- Provide correct path to blank.png image. This is needed for bullet indentation.
-			hypertext = hypertext:gsub("<img name=\"?blank.png\"? ",
-					"<img name=\"" .. core.hypertext_escape(defaulttexturedir) .. "blank.png\" ")
-			-- Placeholders in reviews hypertext for icons
-			hypertext = hypertext:gsub("<thumbsup>",
-					"<img name=\"" .. core.hypertext_escape(defaulttexturedir) .. "contentdb_thumb_up.png\" width=24>")
-			hypertext = hypertext:gsub("<thumbsdown>",
-					"<img name=\"" .. core.hypertext_escape(defaulttexturedir) .. "contentdb_thumb_down.png\" width=24>")
-			hypertext = hypertext:gsub("<neutral>",
-					"<img name=\"" .. core.hypertext_escape(defaulttexturedir) .. "contentdb_neutral.png\" width=24>")
+			local text = strip_markup(package.reviews.head) .. "\n" ..
+				strip_markup(package.reviews.body)
 			table.insert_all(formspec, {
-				"hypertext[0,0;", W, ",", tab_body_height - 0.375,
-				";reviews;", core.formspec_escape(hypertext), "]",
+				"textarea[0,0;", W, ",", tab_body_height - 0.375,
+				";reviews;;", core.formspec_escape(text), "]",
 			})
 		elseif data.reviews_error then
 			table.insert_all(formspec, {"label[2,2;", fgettext("Error loading reviews"), "]"} )
@@ -268,42 +190,7 @@ local function get_formspec(data)
 end
 
 
-local function handle_hypertext_event(this, event, hypertext_object)
-	if not (event and event:sub(1, 7) == "action:") then
-		return
-	end
-
-	for i, ss in ipairs(this.data.info.screenshots) do
-		if event == "action:ss_" .. i then
-			core.open_url(ss.url)
-			return true
-		end
-	end
-
-	local base_url = core.settings:get("contentdb_url"):gsub("(%W)", "%%%1")
-	for key, url in pairs(hypertext_object.links) do
-		if event == "action:" .. key then
-			local author, name = url:match("^" .. base_url .. "/?packages/([A-Za-z0-9 _-]+)/([a-z0-9_]+)/?$")
-			if author and name then
-				local package2 = contentdb.get_package_by_info(author, name)
-				if package2 then
-					local dlg = create_package_dialog(package2)
-					dlg:set_parent(this)
-					this:hide()
-					dlg:show()
-					return true
-				end
-			end
-
-			core.open_url_dialog(url)
-			return true
-		end
-	end
-end
-
-
 local function handle_submit(this, fields)
-	local info = this.data.info
 	local package = this.data.package
 
 	if fields.back then
@@ -314,7 +201,7 @@ local function handle_submit(this, fields)
 	if fields.open_contentdb then
 		local version = core.get_version()
 		local url = core.settings:get("contentdb_url") .. "/packages/" .. package.url_part ..
-				"/?protocol_version=" .. core.urlencode(core.get_max_supp_proto()) ..
+					"/?protocol_version=" .. core.urlencode(core.get_max_supp_proto()) ..
 				"&engine_version=" .. core.urlencode(version.string)
 		core.open_url(url)
 		return true
@@ -333,20 +220,8 @@ local function handle_submit(this, fields)
 		return true
 	end
 
-	-- The events handled below are only valid if the package info has finished
-	-- loading.
-	if not info then
-		return false
-	end
-
 	if fields.tabs then
 		this.data.current_tab = tonumber(fields.tabs)
-		return true
-	end
-
-	if handle_hypertext_event(this, fields.desc, info.long_description) or
-			handle_hypertext_event(this, fields.info, info.info_hypertext) or
-			(package.reviews and handle_hypertext_event(this, fields.reviews, package.reviews)) then
 		return true
 	end
 end
